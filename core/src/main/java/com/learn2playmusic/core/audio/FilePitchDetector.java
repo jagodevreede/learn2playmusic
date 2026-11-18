@@ -89,8 +89,9 @@ public final class FilePitchDetector {
 
     /**
      * Align raw detections to the expected notes of a score.
-     * For each expected note, the best detection within {@code ONSET_WINDOW_MS}
-     * of its expected start time is chosen (highest probability wins).
+     * For each expected note, the closest detection within
+     * {@code ONSET_WINDOW_MS} of its expected start time is chosen
+     * (closest by absolute time difference wins).
      *
      * @return int[noteIndex][2] = {detectedAtMs, detectedMidiNote}; {-1,-1} when nothing matched.
      */
@@ -106,11 +107,27 @@ public final class FilePitchDetector {
                 continue;
             }
             double expectedStartMs = n.startTick * msPerDiv;
-            Detection best = null;
+            int expectedMidi = n.getMidiNote();
+            Detection bestTime = null;
+            double bestTimeDiff = Double.MAX_VALUE;
+            Detection bestMidi = null;
+            double bestMidiDiff = Double.MAX_VALUE;
             for (Detection d : detections) {
-                if (Math.abs(d.timeMs - expectedStartMs) > ONSET_WINDOW_MS) continue;
-                if (best == null || d.probability > best.probability) best = d;
+                double diff = Math.abs(d.timeMs - expectedStartMs);
+                if (diff > ONSET_WINDOW_MS) continue;
+                if (diff < bestTimeDiff) {
+                    bestTimeDiff = diff;
+                    bestTime = d;
+                }
+                int detMidi = freqToMidi(d.frequencyHz);
+                if (detMidi == expectedMidi) {
+                    if (diff < bestMidiDiff) {
+                        bestMidiDiff = diff;
+                        bestMidi = d;
+                    }
+                }
             }
+            Detection best = bestMidi != null ? bestMidi : bestTime;
             if (best != null) {
                 out[i][0] = (int) Math.round(best.timeMs);
                 out[i][1] = freqToMidi(best.frequencyHz);

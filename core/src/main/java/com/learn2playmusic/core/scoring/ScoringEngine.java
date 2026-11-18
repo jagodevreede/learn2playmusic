@@ -20,11 +20,17 @@ import java.util.List;
  */
 public final class ScoringEngine {
 
-    /** Acceptance window for pitch in cents (±). */
-    private static final int PITCH_WINDOW_CENTS = 50; // ±50¢ = full credit
+    /** Full-credit pitch window in cents (±). */
+    private static final int PITCH_FULL_CREDIT_CENTS = 50; // ±50¢ = full credit
 
-    /** Acceptance window for timing in milliseconds (±). */
-    private static final int TIMING_WINDOW_MS = 30;   // ±30 ms = full credit
+    /** Maximum pitch deviation (cents) before score drops to 0. */
+    private static final int PITCH_MAX_CENTS = 200;
+
+    /** Full-credit timing window in milliseconds (±). */
+    private static final int TIMING_FULL_CREDIT_MS = 30; // ±30 ms = full credit
+
+    /** Maximum timing deviation (ms) before score drops to 0. */
+    private static final int TIMING_MAX_MS = 150;
 
     /** How many points are awarded for a note that passes both pitch and timing windows. */
     private static final double POINTS_PER_CORRECT_NOTE = 1000.0;
@@ -40,20 +46,30 @@ public final class ScoringEngine {
     /** Evaluate a single note against the player's detection. */
     public static ScoredNote evaluate(Note expected, int detectedMs, int detectedMidiNote,
                                       int pitchCentsDeviation, int timingMsDeviation) {
-        boolean timingCorrect = Math.abs(timingMsDeviation) <= TIMING_WINDOW_MS;
-        boolean pitchCorrect = Math.abs(pitchCentsDeviation) <= PITCH_WINDOW_CENTS;
+        // Pitch scoring: full credit at ±50¢, linearly falls to 0 at ±200¢
+        double pitchScore = 1.0;
+        if (Math.abs(pitchCentsDeviation) > PITCH_FULL_CREDIT_CENTS) {
+            // Linearly fall off from 1.0 at ±50¢ to 0 at ±200¢
+            pitchScore = 1.0 - (double) Math.abs(pitchCentsDeviation) / PITCH_MAX_CENTS;
+            if (pitchScore < 0) pitchScore = 0;
+        } else {
+            pitchScore = 1.0;
+        }
 
-        // Compute numeric correctness values
-        // Pitch credit: linearly fall off from 1.0 at 0¢ to 0 at ±PITCH_WINDOW_CENTS
-        double pitchScore = 1.0 - (double) Math.abs(pitchCentsDeviation) / PITCH_WINDOW_CENTS;
-        if (pitchScore < 0) pitchScore = 0;
+        // Timing credit: full credit at ±30ms, linearly falls to 0 at ±150ms
+        double timingScore = 1.0;
+        if (Math.abs(timingMsDeviation) > TIMING_FULL_CREDIT_MS) {
+            // Linearly fall off from 1.0 at ±30ms to 0 at ±150ms
+            timingScore = 1.0 - (double) (Math.abs(timingMsDeviation) - TIMING_FULL_CREDIT_MS) / (TIMING_MAX_MS - TIMING_FULL_CREDIT_MS);
+            if (timingScore < 0) timingScore = 0;
+        } else {
+            timingScore = 1.0;
+        }
 
-        // Timing credit: linearly fall off from 1.0 at 0ms to 0 at ±TIMING_WINDOW_MS
-        double timingScore = 1.0 - (double) Math.abs(timingMsDeviation) / TIMING_WINDOW_MS;
-        if (timingScore < 0) timingScore = 0;
-
-        // Overall note was correct only if both dimensions are within windows
-        boolean wasCorrect = timingCorrect && pitchCorrect;
+        // Overall note was correct only if both dimensions have non-zero scores
+        boolean wasCorrect = pitchScore > 0 && timingScore > 0;
+        boolean timingCorrect = timingScore > 0;
+        boolean pitchCorrect = pitchScore > 0;
 
         // Streak continuity depends on whether THIS note passes.
         // The caller maintains the previous "was correct" state.

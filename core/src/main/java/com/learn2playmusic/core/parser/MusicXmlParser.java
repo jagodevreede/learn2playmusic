@@ -101,6 +101,7 @@ public final class MusicXmlParser {
         // Extract notes from all <part><measure> sections
         List<Note> allNotes = new ArrayList<>();
         List<com.learn2playmusic.core.model.Measure> allMeasures = new ArrayList<>();
+        double transposeSemitones = computeTranspose(doc);
         org.w3c.dom.NodeList partList = doc.getElementsByTagName("part");
         for (int p = 0; p < partList.getLength(); p++) {
             org.w3c.dom.Node part = partList.item(p);
@@ -131,7 +132,7 @@ public final class MusicXmlParser {
                 for (int n = 0; n < noteNodes.getLength(); n++) {
                     org.w3c.dom.Node noteNode = noteNodes.item(n);
                     if (!noteNode.getNodeName().equals("note")) continue;
-                    Note note = parseNote(noteNode, globalTick, divisions);
+                    Note note = parseNote(noteNode, globalTick, divisions, transposeSemitones);
                     if (note != null) {
                         measureNotes.add(note);
                         allNotes.add(note);
@@ -148,7 +149,28 @@ public final class MusicXmlParser {
 
         // Use the measures built directly from the MusicXML <measure> elements
         // (each Measure already contains its own notes with absolute ticks).
-        return new Score(divisions, allMeasures, allNotes, tempoBpm, title);
+        return new Score(divisions, allMeasures, allNotes, tempoBpm, title, transposeSemitones);
+    }
+
+    /** Compute transposition semitone offset from <transpose> elements (e.g., baritone sax = -21). */
+    private static double computeTranspose(org.w3c.dom.Document doc) {
+        org.w3c.dom.NodeList transposeNodes = doc.getElementsByTagName("transpose");
+        for (int i = 0; i < transposeNodes.getLength(); i++) {
+            org.w3c.dom.Node t = transposeNodes.item(i);
+            try {
+                int chromatic = 0, octaveChange = 0;
+                org.w3c.dom.Node chromNode = findFirstElement(t, "chromatic");
+                org.w3c.dom.Node octNode = findFirstElement(t, "octave-change");
+                if (chromNode != null && chromNode.getTextContent() != null) {
+                    chromatic = Integer.parseInt(chromNode.getTextContent().trim());
+                }
+                if (octNode != null && octNode.getTextContent() != null) {
+                    octaveChange = Integer.parseInt(octNode.getTextContent().trim());
+                }
+                return (double) (chromatic + octaveChange * 12);
+            } catch (Exception ignored) { }
+        }
+        return 0.0;
     }
 
     /** Recursively search for the first element with the given tag name. */
@@ -164,9 +186,7 @@ public final class MusicXmlParser {
         }
         return null;
     }
-
-    /** Parse a single <note> element, extracting pitch, duration and type. */
-    private static Note parseNote(org.w3c.dom.Node noteNode, int startTick, int divisions) {
+    private static Note parseNote(org.w3c.dom.Node noteNode, int startTick, int divisions, double transposeSemitones) {
         // Determine if it is a rest
         org.w3c.dom.Node restEl = findFirstElement(noteNode, "rest");
         boolean isRest = restEl != null;
@@ -202,8 +222,9 @@ public final class MusicXmlParser {
                     case "B" -> 11;
                     default -> 0;
                 };
-                midiNote = 60 + baseSemitone + alter + (octave - 4) * 12;
+                midiNote = 60 + baseSemitone + alter + (octave - 4) * 12 + (int) Math.round(transposeSemitones);
                 frequency = calculateFrequency(step, alter, octave);
+                frequency *= Math.pow(2, transposeSemitones / 12.0);
             }
         }
 
