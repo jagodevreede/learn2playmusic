@@ -124,6 +124,9 @@ public final class ScoringEngine {
                 double msPerQuarter = 60_000.0 / tempoBpm;
                 double expectedStartMs = expected.startTick * (msPerQuarter / divisions);
                 timingMsDeviation = detectedMs - (int) Math.round(expectedStartMs);
+            } else {
+                // Missed note — use a deviation far outside the window so it fails.
+                timingMsDeviation = Integer.MAX_VALUE / 2;
             }
 
             // Pitch deviation: compute cents between expected and detected MIDI notes.
@@ -132,6 +135,9 @@ public final class ScoringEngine {
                 int midiDiff = detectedMidiNote - expected.midiNote;
                 // cents = 1200 * log2(2^(diff/12)) = diff * 100
                 pitchCentsDeviation = midiDiff * 100;
+            } else {
+                // Missed note or rest — use a deviation far outside the window so it fails.
+                pitchCentsDeviation = Integer.MAX_VALUE / 2;
             }
 
             // Evaluate the note
@@ -156,6 +162,11 @@ public final class ScoringEngine {
             if (scored.wasCorrect) {
                 totalBaseScore += POINTS_PER_CORRECT_NOTE / noteCount;
             }
+        }
+
+        // Update maxStreak with any streak that ended at the end of the loop.
+        if (streakLength > maxStreak) {
+            maxStreak = streakLength;
         }
 
         // Compute streak multiplier
