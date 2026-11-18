@@ -28,7 +28,7 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
 - Base score: 1000 points when every note matches pitch and timing.
 - Pitch: ±50¢ full credit, falls to 0 by ±200¢.
 - Timing: ±30ms full credit, falls to 0 by ±150ms.
-- Streak bonus: ×1.05 per consecutive correct note after 3 in a row (capped at 1100).
+- Streak bonus: ×1.05 per consecutive correct note after 3 in a row (capped at 1000).
 
 ## Audio-file Scoring (unit test / offline)
 `FilePitchDetector` runs YIN pitch detection over an MP3/WAV file, aligns detections to the score's expected note start times (nearest-in-time detection matching expected MIDI), and scores via `ScoringEngine`. It handles transposing instruments (e.g., baritone sax = down 21 semitones) automatically from the MusicXML `<transpose>` element. The included fixture (`the b on sax.mxl` + `.wav`) yields 1000 (base) / 1100 (with streak bonus).

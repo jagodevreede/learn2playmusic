@@ -194,8 +194,8 @@ public final class ScoringEngine {
         }
 
         double finalScore = totalBaseScore * multiplier;
-        // Cap final score at 1100 to keep it reasonable.
-        if (finalScore > 1100) finalScore = 1100;
+        // Final score is capped at 1000 (perfect score) at all times.
+        if (finalScore > 1000) finalScore = 1000;
 
         return new ScoreResult(totalBaseScore, 1000.0, finalScore, maxStreak, hadStreak, results);
     }
