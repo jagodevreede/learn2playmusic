@@ -77,6 +77,9 @@ public final class MusicXmlParser {
         double tempoBpm = 60.0;
         String title = "Untitled";
 
+        // TODO: "Auto-Detected" in the UI currently means "read from the score".
+        //       Detect the tempo from the first two bars of live audio instead.
+
         // Find <defaults><divisions>, <sound tempo="..."/> or <direction><metronome>...
         org.w3c.dom.Node divisionsNode = findFirstElement(doc, "divisions");
         if (divisionsNode != null && divisionsNode.getTextContent() != null) {
@@ -94,8 +97,23 @@ public final class MusicXmlParser {
         }
 
         org.w3c.dom.Node workTitle = findFirstElement(doc, "work-title");
-        if (workTitle != null && workTitle.getTextContent() != null) {
+        if (workTitle != null && workTitle.getTextContent() != null
+                && !workTitle.getTextContent().trim().isEmpty()) {
             title = workTitle.getTextContent().trim();
+        } else {
+            // MuseScore/Flat.io files often put the title in <movement-title> or
+            // in the first <credit-words> element instead of <work-title>.
+            org.w3c.dom.Node movementTitle = findFirstElement(doc, "movement-title");
+            if (movementTitle != null && movementTitle.getTextContent() != null
+                    && !movementTitle.getTextContent().trim().isEmpty()) {
+                title = movementTitle.getTextContent().trim();
+            } else {
+                org.w3c.dom.Node credit = findFirstElement(doc, "credit-words");
+                if (credit != null && credit.getTextContent() != null
+                        && !credit.getTextContent().trim().isEmpty()) {
+                    title = credit.getTextContent().trim();
+                }
+            }
         }
 
         // Extract notes from all <part><measure> sections

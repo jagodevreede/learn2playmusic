@@ -51,6 +51,9 @@ public class MicInput {
                     double confidence = (double) pitchDetectionResult.getProbability();
                     long timestamp = System.currentTimeMillis();
 
+                    // TODO: expose audio RMS / level to the UI so the HUD meter
+                    //       can show a real signal instead of a static one.
+
                     // Notify all listeners
                     for (PitchListener listener : listeners) {
                         listener.onPitchDetected(frequency, confidence, timestamp);

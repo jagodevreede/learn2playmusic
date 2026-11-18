@@ -17,12 +17,16 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
 - Launch with `mvn -q exec:java -pl desktop -Dexec.mainClass=com.learn2playmusic.desktop.Main`
 
 ## Usage
-1. Load a MusicXML file using the "Load File" button
-2. Adjust tempo using the dropdown menu
-3. Click "Start Mic" to enable saxophone detection (requires microphone permission)
-4. Click "Start Metronome" to play along with timing
-5. Use "Play Through" to step through notes in sync with the metronome
-6. Score updates in real-time with score/streak display
+1. Click `[ Load Score ]` in the header to open a MusicXML file
+2. Click `[ Settings ]` to open the settings panel:
+   - Tempo (auto from score, or manual override), metronome sound, count-in bars
+   - Microphone and metronome start/stop controls
+   - Placeholder rows (marked `TODO`) for dark sheet theme and adjustable windows
+3. Use `▶ Play Through` and `[ ■ Stop ]` in the bottom bar to run the exercise
+4. Score/streak and a decorative mic meter are shown in the bottom HUD
+
+The UI uses a dark rounded "practice studio" theme like the reference screenshot;
+the sheet-music page itself stays white on purpose.
 
 ## Scoring
 - Base score: 1000 points when every note matches pitch and timing.
@@ -43,6 +47,7 @@ Run with `-Ddemo.screenshot=true` to capture a screenshot for verification:
 ```
 mvn -q exec:java -pl desktop -Dexec.mainClass=com.learn2playmusic.desktop.Main -Dexec.args="<file>" -Ddemo.screenshot=true
 ```
+Add `-Ddemo.settings=true` to also open the settings panel in the capture.
 
 ## Current Status
 ✅ MusicXML loading and rendering
@@ -54,7 +59,10 @@ mvn -q exec:java -pl desktop -Dexec.mainClass=com.learn2playmusic.desktop.Main -
 ✅ Intuitive UI with all required controls  
 ✅ Viewport sizing fixed (no more right-edge clipping)  
 
-## Next Steps
-- Add automatic tempo detection from first 2 bars (planned)
-- Package as distributable JAR
-- Implement drum detection support (future)
+## Next Steps (TODO markers are in the code)
+- Auto-detect tempo from the first 2 bars of audio (header currently reads the tempo from the score)
+- Drive the HUD mic meter from live RMS and show cents deviation (currently decorative)
+- Apply the streak multiplier to live scoring (offline `ScoringEngine` already does)
+- Color notes by accuracy: green / yellow / red (playback currently highlights red only)
+- Add a dark sheet-music theme toggle (the page is intentionally white)
+- Package as distributable JAR, implement drum detection support (future)

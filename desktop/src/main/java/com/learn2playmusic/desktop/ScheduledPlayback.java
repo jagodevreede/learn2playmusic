@@ -104,6 +104,9 @@ public class ScheduledPlayback {
             currentNoteIndex++;
         }
 
+        // TODO: color notes by accuracy (green = in tune, yellow = close,
+        //       red = wrong) once per-note scores are fed back from the
+        //       PitchProcessorListener. Today every played note is red.
         // Highlight matching sheetmusic4j anchors by onset position
         sheetMusicView.clearAllHighlights();
         if (!notesThisBeat.isEmpty()) {

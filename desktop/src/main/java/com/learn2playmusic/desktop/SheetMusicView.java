@@ -25,6 +25,14 @@ public class SheetMusicView {
         sheetView.setZoom(1.0);
         sheetView.cursorVisibleProperty().set(true);
         sheetView.cursorColorProperty().set(javafx.scene.paint.Color.RED);
+
+        // Keep the page white as in the current app (the reference mockup is
+        // dark, but the white page is intentional here).
+        sheetView.pageColorProperty().set(javafx.scene.paint.Color.WHITE);
+        sheetView.inkColorProperty().set(javafx.scene.paint.Color.BLACK);
+
+        // TODO: add a "Dark sheet" setting that flips pageColor/inkColor for
+        //       dark rooms; the Settings panel already has a placeholder row.
         scrollPane.setContent(sheetView);
     }
 

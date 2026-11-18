@@ -1,0 +1,270 @@
+/*
+ * BariPractice Live - dark "practice studio" theme.
+ * The sheet-music page itself stays white on purpose (see .page-frame).
+ */
+
+.root-pane {
+    -fx-background-color: #0d0e0f;
+    -fx-padding: 14;
+}
+
+.app-panel {
+    -fx-background-color: #1b1c1d;
+    -fx-background-radius: 18;
+    -fx-border-color: #343638;
+    -fx-border-width: 1;
+    -fx-border-radius: 18;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.55), 28, 0.2, 0, 10);
+}
+
+/* ---------- Header ---------- */
+
+.header {
+    -fx-padding: 6 14 10 14;
+    -fx-border-color: transparent transparent #2d2f31 transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.bracket-button {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-text-fill: #d9dbdd;
+    -fx-font-family: "Menlo", "Courier New", monospace;
+    -fx-font-size: 13px;
+    -fx-padding: 5 7;
+    -fx-cursor: hand;
+}
+
+.bracket-text {
+    -fx-text-fill: #d9dbdd;
+    -fx-font-family: "Menlo", "Courier New", monospace;
+    -fx-font-size: 13px;
+}
+
+.bracket-button:hover .bracket-text {
+    -fx-text-fill: #ffffff;
+}
+
+.bracket-button:hover {
+    -fx-text-fill: #ffffff;
+    -fx-background-color: #2a2c2e;
+    -fx-background-radius: 6;
+}
+
+.title-label {
+    -fx-text-fill: #f2f3f4;
+    -fx-font-size: 18px;
+    -fx-font-weight: bold;
+}
+
+.subtitle-label {
+    -fx-text-fill: #8d9195;
+    -fx-font-size: 12px;
+}
+
+.accent-label {
+    -fx-text-fill: #5cdb8a;
+    -fx-font-family: "Menlo", "Courier New", monospace;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+}
+
+.hint-label {
+    -fx-text-fill: #7f8387;
+    -fx-font-family: "Menlo", "Courier New", monospace;
+    -fx-font-size: 11px;
+}
+
+/* ---------- Settings panel ---------- */
+
+.settings-panel {
+    -fx-background-color: #242628;
+    -fx-background-radius: 12;
+    -fx-border-color: #44474a;
+    -fx-border-radius: 12;
+    -fx-padding: 14;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.6), 18, 0.2, 0, 6);
+}
+
+.settings-panel .bracket-button {
+    -fx-font-size: 11px;
+    -fx-padding: 4 6;
+}
+
+.settings-title {
+    -fx-text-fill: #f2f3f4;
+    -fx-font-family: "Menlo", "Courier New", monospace;
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+}
+
+.settings-label {
+    -fx-text-fill: #a9adb1;
+    -fx-font-family: "Menlo", "Courier New", monospace;
+    -fx-font-size: 12px;
+}
+
+.todo-chip {
+    -fx-background-color: #3b3325;
+    -fx-background-radius: 4;
+    -fx-text-fill: #e0ad4a;
+    -fx-font-family: "Menlo", "Courier New", monospace;
+    -fx-font-size: 10px;
+    -fx-padding: 2 5;
+}
+
+/* ---------- Controls ---------- */
+
+.choice-box {
+    -fx-background-color: #2e3032;
+    -fx-background-radius: 6;
+    -fx-border-color: #414447;
+    -fx-border-radius: 6;
+    -fx-padding: 3 7;
+    -fx-min-width: 128;
+}
+
+.choice-box > .label {
+    -fx-text-fill: #e8eaec;
+    -fx-font-family: "Menlo", "Courier New", monospace;
+    -fx-font-size: 12px;
+}
+
+.choice-box .arrow {
+    -fx-background-color: #9da1a5;
+}
+
+.choice-box-popup .list-view {
+    -fx-background-color: #2e3032;
+    -fx-border-color: #414447;
+}
+
+.choice-box-popup .list-cell {
+    -fx-text-fill: #e8eaec;
+    -fx-background-color: #2e3032;
+    -fx-font-family: "Menlo", "Courier New", monospace;
+    -fx-font-size: 12px;
+}
+
+.choice-box-popup .list-cell:filled:selected {
+    -fx-background-color: #2bb673;
+    -fx-text-fill: #ffffff;
+}
+
+.primary-button {
+    -fx-background-color: #2bb673;
+    -fx-background-radius: 8;
+    -fx-text-fill: #ffffff;
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-padding: 9 15;
+    -fx-cursor: hand;
+}
+
+.primary-button:hover { -fx-background-color: #34c57e; }
+
+.primary-button:disabled {
+    -fx-background-color: #1f5138;
+    -fx-text-fill: #7ba48d;
+    -fx-cursor: default;
+}
+
+.secondary-button {
+    -fx-background-color: #3a3c3e;
+    -fx-background-radius: 8;
+    -fx-text-fill: #e2e4e6;
+    -fx-font-size: 13px;
+    -fx-padding: 9 15;
+    -fx-cursor: hand;
+}
+
+.secondary-button:hover { -fx-background-color: #484b4e; }
+
+.secondary-button:disabled {
+    -fx-background-color: #292b2c;
+    -fx-text-fill: #717577;
+    -fx-cursor: default;
+}
+
+/* ---------- Sheet music: white page on a dark stage ---------- */
+
+.sheet-stage {
+    -fx-padding: 12 16;
+}
+
+.page-frame {
+    -fx-background-color: #ffffff;
+    -fx-background-radius: 5;
+    -fx-padding: 8;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.45), 14, 0.1, 0, 4);
+}
+
+.sheet-scroll {
+    -fx-background-color: #ffffff;
+    -fx-background: #ffffff;
+    -fx-padding: 0;
+}
+
+.sheet-scroll .scroll-bar:vertical,
+.sheet-scroll .scroll-bar:horizontal {
+    -fx-background-color: #f4f4f4;
+}
+
+.sheet-scroll .scroll-bar .thumb {
+    -fx-background-color: #c6c9cc;
+    -fx-background-radius: 4;
+}
+
+/* ---------- Footer / HUD ---------- */
+
+.footer {
+    -fx-padding: 10 14 8 14;
+    -fx-border-color: #2d2f31 transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+}
+
+.score-label {
+    -fx-text-fill: #f5f6f7;
+    -fx-font-family: "Menlo", "Courier New", monospace;
+    -fx-font-size: 17px;
+    -fx-font-weight: bold;
+}
+
+.streak-label {
+    -fx-text-fill: #e7e9eb;
+    -fx-font-family: "Menlo", "Courier New", monospace;
+    -fx-font-size: 15px;
+}
+
+.meter-bar-on {
+    -fx-background-color: #2bbf73;
+    -fx-background-radius: 2;
+}
+
+.meter-bar-off {
+    -fx-background-color: #414548;
+    -fx-background-radius: 2;
+}
+
+.meter-scale {
+    -fx-text-fill: #83878b;
+    -fx-font-family: "Menlo", "Courier New", monospace;
+    -fx-font-size: 10px;
+}
+
+.mic-icon {
+    -fx-font-size: 20px;
+}
+
+.battery-shell {
+    -fx-border-color: #6b7074;
+    -fx-border-width: 1.5;
+    -fx-border-radius: 2;
+    -fx-background-color: transparent;
+    -fx-padding: 1;
+}
+
+.battery-fill {
+    -fx-background-color: #2bbf73;
+    -fx-background-radius: 1;
+}

@@ -22,6 +22,8 @@ public class PitchProcessorListener implements MicInput.PitchListener {
     /** Callback so the UI can show live score + streak. */
     public interface UiCallback {
         void onScoreUpdate(double score, int streak, int maxStreak);
+        // TODO: extend the callback with cents deviation and a note result so
+        //       the HUD meter and per-note colors can be driven in real time.
     }
 
     /** Minimum probability to accept a pitch reading (0..1). */
@@ -106,6 +108,8 @@ public class PitchProcessorListener implements MicInput.PitchListener {
                 (int) Math.min(Integer.MAX_VALUE, timestampMs - performanceStartMs),
                 midiNote, pitchCentsDeviation, timingMsDeviation);
 
+        // TODO: apply the streak multiplier here too (ScoringEngine currently
+        //       applies it only when evaluating a whole performance offline).
         // Update running score / streak.
         if (scored.wasCorrect) {
             acceptedCount++;
