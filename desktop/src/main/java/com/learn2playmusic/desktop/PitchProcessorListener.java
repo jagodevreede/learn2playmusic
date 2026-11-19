@@ -44,6 +44,8 @@ public class PitchProcessorListener implements MicInput.PitchListener {
     private int currentStreak = 0;
     private int maxStreak = 0;
     private UiCallback uiCallback;
+    /** While the tuner screen is active the practice scorer must ignore mic frames. */
+    private volatile boolean enabled = true;
 
     public PitchProcessorListener(Score score) {
         this.score = score;
@@ -54,6 +56,11 @@ public class PitchProcessorListener implements MicInput.PitchListener {
 
     public void setUiCallback(UiCallback cb) {
         this.uiCallback = cb;
+    }
+
+    /** Enable/disable scoring (used when switching to the tuner screen). */
+    public void setEnabled(boolean enabled) {
+        this.enabled = enabled;
     }
 
     /** Reset the clock to "now" so timing deviations are relative to the performance start. */
@@ -70,6 +77,7 @@ public class PitchProcessorListener implements MicInput.PitchListener {
 
     @Override
     public void onPitchDetected(double frequencyHz, double confidence, long timestampMs) {
+        if (!enabled) return;
         // Ignore unpitched / low-confidence frames (e.g. breath noise, silence).
         if (!isPitched(confidence) || frequencyHz <= 0) {
             return;

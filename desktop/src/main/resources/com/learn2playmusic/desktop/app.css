@@ -62,13 +62,6 @@
     -fx-font-size: 12px;
 }
 
-.accent-label {
-    -fx-text-fill: #5cdb8a;
-    -fx-font-family: "Menlo", "Courier New", monospace;
-    -fx-font-size: 13px;
-    -fx-font-weight: bold;
-}
-
 .hint-label {
     -fx-text-fill: #7f8387;
     -fx-font-family: "Menlo", "Courier New", monospace;
@@ -186,6 +179,56 @@
     -fx-cursor: default;
 }
 
+/* ---------- Tuner screen ---------- */
+
+.tuner-screen {
+    -fx-padding: 12 16;
+}
+
+.tuner-card {
+    -fx-background-color: #212325;
+    -fx-background-radius: 14;
+    -fx-border-color: #36393c;
+    -fx-border-radius: 14;
+    -fx-padding: 28 40 26 40;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.35), 16, 0.15, 0, 5);
+}
+
+.tuner-note {
+    -fx-font-family: "Menlo", "Courier New", monospace;
+    -fx-font-size: 92px;
+    -fx-font-weight: bold;
+}
+
+.tuner-cents {
+    -fx-font-family: "Menlo", "Courier New", monospace;
+    -fx-font-size: 30px;
+    -fx-font-weight: bold;
+}
+
+.tuner-freq {
+    -fx-text-fill: #8d9195;
+    -fx-font-family: "Menlo", "Courier New", monospace;
+    -fx-font-size: 14px;
+}
+
+.tuner-track {
+    -fx-background-color: #2e3032;
+    -fx-background-radius: 4;
+}
+
+.tuner-zone {
+    -fx-background-color: #2bbf73;
+    -fx-opacity: 0.28;
+    -fx-background-radius: 4;
+}
+
+.tuner-tick {
+    -fx-text-fill: #83878b;
+    -fx-font-family: "Menlo", "Courier New", monospace;
+    -fx-font-size: 11px;
+}
+
 /* ---------- Sheet music: white page on a dark stage ---------- */
 
 .sheet-stage {
@@ -252,19 +295,33 @@
     -fx-font-size: 10px;
 }
 
-.mic-icon {
-    -fx-font-size: 20px;
-}
-
-.battery-shell {
-    -fx-border-color: #6b7074;
-    -fx-border-width: 1.5;
-    -fx-border-radius: 2;
+.mic-toggle-button {
     -fx-background-color: transparent;
-    -fx-padding: 1;
+    -fx-background-radius: 6;
+    -fx-padding: 4;
+    -fx-cursor: hand;
 }
 
-.battery-fill {
-    -fx-background-color: #2bbf73;
-    -fx-background-radius: 1;
+.mic-toggle-button:hover {
+    -fx-background-color: #2a2c2e;
 }
+
+.mic-toggle-button:mic-on {
+    -fx-background-color: #1d3b2c;
+}
+
+.mic-toggle-button:mic-on:hover {
+    -fx-background-color: #28523b;
+}
+
+.tuner-toggle-button {
+    -fx-background-color: transparent;
+    -fx-background-radius: 6;
+    -fx-padding: 4;
+    -fx-cursor: hand;
+}
+
+.tuner-toggle-button:hover {
+    -fx-background-color: #2a2c2e;
+}
+

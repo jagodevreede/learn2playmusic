@@ -6,6 +6,7 @@ import com.learn2playmusic.core.parser.MusicXmlParser;
 
 import javafx.application.Application;
 import javafx.application.Platform;
+import javafx.css.PseudoClass;
 import javafx.event.ActionEvent;
 import javafx.event.EventHandler;
 import javafx.geometry.Bounds;
@@ -18,6 +19,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -62,10 +64,21 @@ public class Main extends Application {
     private FileChooser fileChooser;
     private MicInput micInput;
     private PitchProcessorListener pitchListener;
+    private String loadedTitle = "No score loaded";
+    private boolean tunerActive = false;
 
     // --- UI controls -------------------------------------------------------
     private Button loadBtn;
     private Button settingsBtn;
+    private Button tunerToggleBtn;
+    private Button tunerReturnBtn;
+    private TunerView tunerView;
+    private StackPane practiceCenter;
+    private HBox practiceFooter;
+    private HBox tunerFooter;
+    private Button tunerMicStartBtn;
+    private Button tunerMicStopBtn;
+    private Button micToggleBtn;
     private Button micStartBtn;
     private Button micStopBtn;
     private Button metroStartBtn;
@@ -88,6 +101,7 @@ public class Main extends Application {
     private final LevelMeter levelMeter = new LevelMeter();
 
     private static final String AUTO_TEMPO = "Auto (from score)";
+    private static final PseudoClass MIC_ON = PseudoClass.getPseudoClass("mic-on");
 
     @Override
     public void start(Stage primaryStage) {
@@ -95,6 +109,11 @@ public class Main extends Application {
         stage.setTitle("BariPractice Live");
 
         sheetMusicView = new SheetMusicView();
+
+        // One shared mic feed: the practice scorer and the tuner both listen to it.
+        micInput = new MicInput();
+        tunerView = new TunerView();
+        micInput.addListener(tunerView);
 
         fileChooser = new FileChooser();
         fileChooser.setTitle("Select MusicXML file");
@@ -104,10 +123,11 @@ public class Main extends Application {
         createControls();
 
         // ---------- Header -------------------------------------------------
-        VBox headerLeft = new VBox(2, loadBtn, label("BariPractice Live", "accent-label"));
+        VBox headerLeft = new VBox(loadBtn);
         VBox headerCenter = new VBox(2, titleLabel, tempoLabel);
         headerCenter.setAlignment(Pos.CENTER);
-        VBox headerRight = new VBox(2, settingsBtn, countInHeaderLabel);
+        HBox headerButtons = new HBox(settingsBtn);
+        VBox headerRight = new VBox(2, headerButtons, countInHeaderLabel);
         headerRight.setAlignment(Pos.TOP_RIGHT);
 
         BorderPane header = new BorderPane();
@@ -128,15 +148,23 @@ public class Main extends Application {
 
         // Settings floats over the top-right of the score, like the mockup.
         settingsPanel = createSettingsPanel();
-        StackPane center = new StackPane(sheetStage, settingsPanel);
+        practiceCenter = new StackPane(sheetStage, settingsPanel);
         StackPane.setAlignment(settingsPanel, Pos.TOP_RIGHT);
         StackPane.setMargin(settingsPanel, new Insets(10, 26, 0, 0));
-        VBox.setVgrow(center, Priority.ALWAYS);
+        VBox.setVgrow(practiceCenter, Priority.ALWAYS);
 
         // ---------- Footer HUD ---------------------------------------------
-        HBox footer = createFooter();
+        practiceFooter = createFooter();
+        tunerFooter = createTunerFooter();
 
-        VBox panel = new VBox(0, header, center, footer);
+        // Screen switcher: practice view and tuner view share the same header.
+        StackPane screens = new StackPane(practiceCenter, tunerView);
+        VBox.setVgrow(screens, Priority.ALWAYS);
+        StackPane footers = new StackPane(practiceFooter, tunerFooter);
+        setNodeVisible(tunerView, false);
+        setNodeVisible(tunerFooter, false);
+
+        VBox panel = new VBox(0, header, screens, footers);
         panel.getStyleClass().add("app-panel");
 
         StackPane root = new StackPane(panel);
@@ -155,10 +183,18 @@ public class Main extends Application {
                 (obs, oldV, newV) -> updateSystemWidth());
 
         stage.show();
+        updateMicButtons();
+        // Start listening immediately so both the practice HUD and the tuner
+        // are live as soon as the app opens.
+        startMic();
 
-        // Verification helper: open the settings panel for screenshots.
+        // Verification helpers for screenshots.
         if (Boolean.getBoolean("demo.settings")) {
             toggleSettings();
+        }
+        if (Boolean.getBoolean("demo.tuner")) {
+            switchScreen();
+            tunerView.showDemoValues();
         }
 
         // Auto-load a file supplied as a command-line argument (deferred so the
@@ -182,6 +218,11 @@ public class Main extends Application {
         return l;
     }
 
+    private static void setNodeVisible(Node node, boolean visible) {
+        node.setVisible(visible);
+        node.setManaged(visible);
+    }
+
     private void createControls() {
         loadBtn = new Button("[ \uD83D\uDCC1 Load Score ]");
         loadBtn.getStyleClass().add("bracket-button");
@@ -189,7 +230,19 @@ public class Main extends Application {
 
         settingsBtn = bracketGearButton("Settings", e -> toggleSettings());
 
-        titleLabel = label("No score loaded", "title-label");
+        // Tuning-fork icon buttons replace the old text button in the header.
+        tunerToggleBtn = new Button();
+        tunerToggleBtn.getStyleClass().add("tuner-toggle-button");
+        tunerToggleBtn.setOnAction(e -> switchScreen());
+
+        tunerReturnBtn = new Button();
+        tunerReturnBtn.getStyleClass().add("tuner-toggle-button");
+        tunerReturnBtn.setOnAction(e -> switchScreen());
+
+        tunerToggleBtn.setGraphic(tuningForkGlyph());
+        tunerReturnBtn.setGraphic(tuningForkGlyph());
+
+        titleLabel = label(loadedTitle, "title-label");
         tempoLabel = label("\u266A = \u2013", "subtitle-label");
         countInHeaderLabel = label("Count-in: " + barsBefore + " bars", "hint-label");
 
@@ -258,6 +311,17 @@ public class Main extends Application {
         micStopBtn.getStyleClass().add("bracket-button");
         micStopBtn.setDisable(true);
         micStopBtn.setOnAction(e -> stopMic());
+
+        // The tuner footer has its own mic buttons; both pairs drive the same MicInput.
+        tunerMicStartBtn = new Button("[ Start Mic ]");
+        tunerMicStartBtn.getStyleClass().add("bracket-button");
+        tunerMicStartBtn.setDisable(true);
+        tunerMicStartBtn.setOnAction(e -> startMic());
+
+        tunerMicStopBtn = new Button("[ Stop Mic ]");
+        tunerMicStopBtn.getStyleClass().add("bracket-button");
+        tunerMicStopBtn.setDisable(true);
+        tunerMicStopBtn.setOnAction(e -> stopMic());
 
         metroStartBtn = new Button("[ Start Metronome ]");
         metroStartBtn.getStyleClass().add("bracket-button");
@@ -356,28 +420,31 @@ public class Main extends Application {
         scoreBox.setAlignment(Pos.CENTER);
         HBox.setHgrow(scoreBox, Priority.ALWAYS);
 
-        StackPane micIcon = new StackPane(micGlyph());
-        micIcon.setPrefSize(14, 26);
+        // Clickable mic icon: dim + struck-through when off, green when on.
+        micToggleBtn = new Button();
+        micToggleBtn.getStyleClass().add("mic-toggle-button");
+        micToggleBtn.setOnAction(e -> toggleMic());
+        updateMicIcon();
+
         VBox meterBox = new VBox(3, levelMeter, label("\u221250c | 0 | +50c", "meter-scale"));
         meterBox.setAlignment(Pos.CENTER);
 
-        StackPane battery = new StackPane();
-        Rectangle shell = new Rectangle(26, 12);
-        shell.setFill(Color.TRANSPARENT);
-        shell.setStroke(Color.web("#6b7074"));
-        shell.setStrokeWidth(1.5);
-        Rectangle fill = new Rectangle(17, 7, Color.web("#2bbf73"));
-        Rectangle nub = new Rectangle(2.5, 4, Color.web("#6b7074"));
-        StackPane.setAlignment(nub, Pos.CENTER_RIGHT);
-        StackPane.setMargin(nub, new Insets(0, -4, 0, 0));
-        battery.getChildren().addAll(shell, fill, nub);
-        // TODO: replace the decorative battery with real mic/audio status.
-        battery.setAccessibleText("Microphone status (placeholder)");
-
-        HBox right = new HBox(12, micIcon, meterBox, battery);
+        HBox right = new HBox(12, tunerToggleBtn, micToggleBtn, meterBox);
         right.setAlignment(Pos.CENTER_RIGHT);
 
         HBox footer = new HBox(18, transport, scoreBox, right);
+        footer.getStyleClass().add("footer");
+        footer.setAlignment(Pos.CENTER_LEFT);
+        return footer;
+    }
+
+    private HBox createTunerFooter() {
+        HBox micButtons = new HBox(10, tunerReturnBtn, tunerMicStartBtn, tunerMicStopBtn);
+        Label hint = label("CLOSEST NOTE  \u00B7  CENTS DEVIATION  \u00B7  \u25CF GREEN = IN TUNE", "hint-label");
+        hint.setAlignment(Pos.CENTER);
+        HBox.setHgrow(hint, Priority.ALWAYS);
+
+        HBox footer = new HBox(18, micButtons, hint);
         footer.getStyleClass().add("footer");
         footer.setAlignment(Pos.CENTER_LEFT);
         return footer;
@@ -419,9 +486,38 @@ public class Main extends Application {
         return gear;
     }
 
-    /** Small vector microphone glyph (more reliable than an emoji font). */
-    private static Group micGlyph() {
+    /** Static vector tuning-fork glyph used to open/close the tuner screen. */
+    private static Group tuningForkGlyph() {
         Color color = Color.web("#c9cccf");
+        double prong = 2.6;
+
+        Rectangle left = new Rectangle(0, 0, prong, 15.0);
+        left.setArcWidth(prong);
+        left.setArcHeight(prong);
+        left.setFill(color);
+        Rectangle right = new Rectangle(7.4, 0, prong, 15.0);
+        right.setArcWidth(prong);
+        right.setArcHeight(prong);
+        right.setFill(color);
+
+        Arc bowl = new Arc(5, 15.0, 5, 5, 0, 180);
+        bowl.setFill(Color.TRANSPARENT);
+        bowl.setStroke(color);
+        bowl.setStrokeWidth(prong);
+
+        Line stem = new Line(5, 20.0, 5, 25.0);
+        stem.setStroke(color);
+        stem.setStrokeWidth(prong);
+        Circle knob = new Circle(5, 26.5, 2.6, color);
+
+        Group glyph = new Group(left, right, bowl, stem, knob);
+        glyph.setRotate(45);  // prongs up-right, stem down-left
+        return glyph;
+    }
+
+    /** Vector microphone glyph; grey + struck through when off, green when on. */
+    private static Group micGlyph(boolean active) {
+        Color color = Color.web(active ? "#2bbf73" : "#6b7074");
         Rectangle capsule = new Rectangle(0, 0, 9, 15);
         capsule.setArcWidth(9);
         capsule.setArcHeight(9);
@@ -439,7 +535,34 @@ public class Main extends Application {
         base.setStroke(color);
         base.setStrokeWidth(1.3);
 
-        return new Group(capsule, cradle, stem, base);
+        Group glyph = new Group(capsule, cradle, stem, base);
+        if (!active) {
+            Line slash = new Line(-2, 26, 14, -3);
+            slash.setStroke(Color.web("#ef6b6b"));
+            slash.setStrokeWidth(2);
+            glyph.getChildren().add(slash);
+        }
+        return glyph;
+    }
+
+    /** Refresh the HUD mic button graphic and tooltip from the live mic state. */
+    private void updateMicIcon() {
+        if (micToggleBtn == null) return;
+        boolean running = micInput != null && micInput.isRunning();
+        micToggleBtn.setGraphic(micGlyph(running));
+        micToggleBtn.pseudoClassStateChanged(MIC_ON, running);
+        Tooltip tooltip = new Tooltip(running ? "Mic on \u2013 click to stop" : "Mic off \u2013 click to start");
+        micToggleBtn.setTooltip(tooltip);
+        micToggleBtn.setAccessibleText("Microphone: " + (running ? "on" : "off") + " (click to toggle)");
+    }
+
+    /** Toggle the shared microphone from the HUD icon. */
+    private void toggleMic() {
+        if (micInput != null && micInput.isRunning()) {
+            stopMic();
+        } else {
+            startMic();
+        }
     }
 
     private void toggleSettings() {
@@ -449,7 +572,51 @@ public class Main extends Application {
         settingsPanel.setMouseTransparent(!show);
     }
 
+    /** Switch between the score-practice screen and the microphone tuner. */
+    private void switchScreen() {
+        tunerActive = !tunerActive;
+        setNodeVisible(practiceCenter, !tunerActive);
+        setNodeVisible(practiceFooter, !tunerActive);
+        setNodeVisible(tunerView, tunerActive);
+        setNodeVisible(tunerFooter, tunerActive);
+        tunerView.setActive(tunerActive);
+        if (pitchListener != null) {
+            pitchListener.setEnabled(!tunerActive);
+        }
+
+        if (tunerActive) {
+            if (settingsPanel.isVisible()) toggleSettings();
+            titleLabel.setText("Chromatic Tuner");
+            tempoLabel.setText("\u266A nearest note  \u00B7  microphone input");
+            countInHeaderLabel.setText("");
+            setNodeVisible(settingsBtn, false);
+            loadBtn.setDisable(true);
+            statusLabel.setText("Tuner \u2013 start the mic to see pitch");
+        } else {
+            titleLabel.setText(loadedTitle);
+            updateTempoLabel();
+            countInHeaderLabel.setText("Count-in: " + barsBefore + " bars");
+            setNodeVisible(settingsBtn, true);
+            loadBtn.setDisable(false);
+            statusLabel.setText("Practice view");
+        }
+    }
+
+    /** Keep all mic buttons (settings + tuner footer) in sync with the mic state. */
+    private void updateMicButtons() {
+        boolean running = micInput != null && micInput.isRunning();
+        micStartBtn.setDisable(running);
+        micStopBtn.setDisable(!running);
+        tunerMicStartBtn.setDisable(running);
+        tunerMicStopBtn.setDisable(!running);
+        updateMicIcon();
+    }
+
     private void updateTempoLabel() {
+        if (tunerActive) {
+            tempoLabel.setText("\u266A nearest note  \u00B7  microphone input");
+            return;
+        }
         String source = AUTO_TEMPO.equals(tempoBox.getValue()) ? "Auto-Detected" : "Manual";
         tempoLabel.setText(String.format("\u266A = %.0f (%s)", tempoBpm, source));
         // TODO: tempo is read from the MusicXML file today; detect it from audio.
@@ -483,10 +650,7 @@ public class Main extends Application {
         try {
             Path path = selectedFile.toPath();
 
-            // 1) Render the sheet music (page color stays white).
-            sheetMusicView.load(path);
-
-            // 2) Parse our own model for scoring.
+            // 1) Parse our own model for scoring.
             Score score = MusicXmlParser.parse(selectedFile);
             this.expectedNotes.clear();
             this.expectedNotes.addAll(score.getNotes());
@@ -499,11 +663,20 @@ public class Main extends Application {
             if (title == null || title.isBlank() || title.equalsIgnoreCase("Untitled")) {
                 title = selectedFile.getName();
             }
-            titleLabel.setText(title);
+            loadedTitle = title;
+            if (!tunerActive) {
+                titleLabel.setText(title);
+            }
 
-            // Prepare mic pitch detection for this score.
-            micInput = new MicInput();
+            // 2) Render the sheet music (page color stays white).
+            sheetMusicView.load(path, title, score.getTempoBpm());
+
+            // Prepare mic pitch detection for this score (the tuner keeps listening).
+            if (pitchListener != null) {
+                micInput.removeListener(pitchListener);
+            }
             pitchListener = new PitchProcessorListener(score);
+            pitchListener.setEnabled(!tunerActive);
             pitchListener.setUiCallback(new PitchProcessorListener.UiCallback() {
                 @Override
                 public void onScoreUpdate(double scoreValue, int streak, int maxStreak) {
@@ -519,8 +692,8 @@ public class Main extends Application {
             });
             micInput.addListener(pitchListener);
 
-            loadBtn.setDisable(false);
-            micStartBtn.setDisable(false);
+            loadBtn.setDisable(tunerActive);
+            updateMicButtons();
             metroStartBtn.setDisable(false);
             playBtn.setDisable(false);
 
@@ -538,17 +711,21 @@ public class Main extends Application {
 
     private void startMic() {
         if (micInput == null || micInput.isRunning()) return;
-        micInput.start();
-        micStartBtn.setDisable(true);
-        micStopBtn.setDisable(false);
-        statusLabel.setText("Mic started \u2013 play along!");
+        try {
+            micInput.start();
+        } catch (RuntimeException ex) {
+            statusLabel.setText("Mic unavailable: " + ex.getMessage());
+            return;
+        }
+        updateMicButtons();
+        statusLabel.setText(tunerActive ? "Tuner \u2013 listening to microphone"
+                : "Mic started \u2013 play along!");
     }
 
     private void stopMic() {
         if (micInput == null || !micInput.isRunning()) return;
         micInput.stop();
-        micStartBtn.setDisable(false);
-        micStopBtn.setDisable(true);
+        updateMicButtons();
         statusLabel.setText("Mic stopped");
     }
 
@@ -600,6 +777,9 @@ public class Main extends Application {
         metroStopBtn.setDisable(true);
         micStartBtn.setDisable(true);
         micStopBtn.setDisable(true);
+        tunerMicStartBtn.setDisable(true);
+        tunerMicStopBtn.setDisable(true);
+        micToggleBtn.setDisable(true);
 
         statusLabel.setText("Play-through active \u2013 count-in " + barsBefore + " bars");
     }
@@ -616,8 +796,8 @@ public class Main extends Application {
         stopBtn.setDisable(true);
         metroStartBtn.setDisable(false);
         metroStopBtn.setDisable(false);
-        micStartBtn.setDisable(false);
-        micStopBtn.setDisable(false);
+        updateMicButtons();
+        micToggleBtn.setDisable(false);
 
         sheetMusicView.clearAllHighlights();
         sheetMusicView.setCursorQuarters(0);

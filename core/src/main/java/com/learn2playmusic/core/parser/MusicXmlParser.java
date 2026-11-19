@@ -86,34 +86,19 @@ public final class MusicXmlParser {
             divisions = Integer.parseInt(divisionsNode.getTextContent().trim());
         }
 
-        org.w3c.dom.Node tempoNode = findFirstElement(doc, "sound");
-        if (tempoNode != null) {
-            org.w3c.dom.Node tempoAttrNode = tempoNode.getAttributes().getNamedItem("tempo");
-            if (tempoAttrNode != null) {
-                try {
-                    tempoBpm = Double.parseDouble(tempoAttrNode.getNodeValue());
-                } catch (NumberFormatException ignored) {}
-            }
-        }
+        tempoBpm = extractTempo(doc, tempoBpm);
 
-        org.w3c.dom.Node workTitle = findFirstElement(doc, "work-title");
-        if (workTitle != null && workTitle.getTextContent() != null
-                && !workTitle.getTextContent().trim().isEmpty()) {
-            title = workTitle.getTextContent().trim();
-        } else {
-            // MuseScore/Flat.io files often put the title in <movement-title> or
-            // in the first <credit-words> element instead of <work-title>.
-            org.w3c.dom.Node movementTitle = findFirstElement(doc, "movement-title");
-            if (movementTitle != null && movementTitle.getTextContent() != null
-                    && !movementTitle.getTextContent().trim().isEmpty()) {
-                title = movementTitle.getTextContent().trim();
-            } else {
-                org.w3c.dom.Node credit = findFirstElement(doc, "credit-words");
-                if (credit != null && credit.getTextContent() != null
-                        && !credit.getTextContent().trim().isEmpty()) {
-                    title = credit.getTextContent().trim();
-                }
-            }
+        // MuseScore/Flat.io files often use a placeholder <work-title> and put the
+        // real title in <movement-title> or the first <credit-words> element.
+        title = textOf(findFirstElement(doc, "work-title"));
+        if (isPlaceholderTitle(title)) {
+            title = textOf(findFirstElement(doc, "movement-title"));
+        }
+        if (isPlaceholderTitle(title)) {
+            title = textOf(findFirstElement(doc, "credit-words"));
+        }
+        if (isPlaceholderTitle(title)) {
+            title = "Untitled";
         }
 
         // Extract notes from all <part><measure> sections
@@ -204,6 +189,48 @@ public final class MusicXmlParser {
         }
         return null;
     }
+
+    /**
+     * Read the score's starting tempo. The first {@code <sound>} element often only
+     * carries dynamics (e.g. {@code <sound dynamics="124.44"/>}), so scan all of them
+     * for a usable {@code tempo} attribute before falling back to
+     * {@code <metronome><per-minute>}.
+     */
+    private static double extractTempo(org.w3c.dom.Document doc, double fallback) {
+        org.w3c.dom.NodeList sounds = doc.getElementsByTagName("sound");
+        for (int i = 0; i < sounds.getLength(); i++) {
+            org.w3c.dom.Node attr = sounds.item(i).getAttributes().getNamedItem("tempo");
+            if (attr == null) continue;
+            double bpm = parsePositiveDouble(attr.getNodeValue());
+            if (bpm > 0) return bpm;
+        }
+
+        org.w3c.dom.Node metronome = findFirstElement(doc, "metronome");
+        if (metronome != null) {
+            double bpm = parsePositiveDouble(textOf(findFirstElement(metronome, "per-minute")));
+            if (bpm > 0) return bpm;
+        }
+        return fallback;
+    }
+
+    private static double parsePositiveDouble(String text) {
+        if (text == null) return -1;
+        try {
+            double value = Double.parseDouble(text.trim());
+            return Double.isFinite(value) && value > 0 ? value : -1;
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    private static String textOf(org.w3c.dom.Node node) {
+        return node == null || node.getTextContent() == null ? "" : node.getTextContent().trim();
+    }
+
+    private static boolean isPlaceholderTitle(String title) {
+        return title.isEmpty() || title.toLowerCase(java.util.Locale.ROOT).startsWith("untitled");
+    }
+
     private static Note parseNote(org.w3c.dom.Node noteNode, int startTick, int divisions, double transposeSemitones) {
         // Determine if it is a rest
         org.w3c.dom.Node restEl = findFirstElement(noteNode, "rest");

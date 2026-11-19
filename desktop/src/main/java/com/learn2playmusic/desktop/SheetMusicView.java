@@ -38,7 +38,21 @@ public class SheetMusicView {
 
     /** Loads and displays the score at the given path. */
     public void load(Path path) {
-        Score score = ScoreFile.load(path);
+        load(path, null, Double.NaN);
+    }
+
+    /**
+     * Loads a score, cleaning up problematic MuseScore directions and engraving
+     * a visible tempo mark so the displayed page matches the app header.
+     */
+    public void load(Path path, String title, double tempoBpm) {
+        Path source = path;
+        try {
+            source = MusicXmlPreprocessor.prepare(path, title, tempoBpm);
+        } catch (Exception e) {
+            System.err.println("Could not pre-process score, loading original: " + e.getMessage());
+        }
+        Score score = ScoreFile.load(source);
         sheetView.setScore(score);
     }
 

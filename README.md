@@ -21,12 +21,27 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
 2. Click `[ Settings ]` to open the settings panel:
    - Tempo (auto from score, or manual override), metronome sound, count-in bars
    - Microphone and metronome start/stop controls
+- The mic icon in the bottom-right HUD is clickable: grey with a red slash when
+  off, green when on (tooltip / accessible text reflect the state)
    - Placeholder rows (marked `TODO`) for dark sheet theme and adjustable windows
 3. Use `▶ Play Through` and `[ ■ Stop ]` in the bottom bar to run the exercise
 4. Score/streak and a decorative mic meter are shown in the bottom HUD
 
 The UI uses a dark rounded "practice studio" theme like the reference screenshot;
 the sheet-music page itself stays white on purpose.
+
+MuseScore exports are lightly pre-processed before engraving: long editorial
+`slurring may be omitted...` notes that overlap the staff are removed, and when
+the file only has playback tempo (`<sound tempo=...>`) a visible `♩ = N` mark
+is engraved (merged with any existing `Allegro`-style tempo words).
+
+### Tuner screen
+Click the tuning-fork icon in the bottom-right HUD (the same icon returns from
+the tuner). The microphone starts automatically at launch. The tuner
+uses the same microphone input, finds the closest equal-tempered note (A4 = 440 Hz),
+and shows the cents deviation on a ±50 ¢ meter: green = in tune (±5 ¢),
+amber = close (±25 ¢), red = off. Start the mic from the tuner footer.
+Scoring is paused while the tuner is open.
 
 ## Scoring
 - Base score: 1000 points when every note matches pitch and timing.
@@ -47,7 +62,8 @@ Run with `-Ddemo.screenshot=true` to capture a screenshot for verification:
 ```
 mvn -q exec:java -pl desktop -Dexec.mainClass=com.learn2playmusic.desktop.Main -Dexec.args="<file>" -Ddemo.screenshot=true
 ```
-Add `-Ddemo.settings=true` to also open the settings panel in the capture.
+Add `-Ddemo.settings=true` to also open the settings panel, or `-Ddemo.tuner=true`
+to capture the tuner screen (with sample values).
 
 ## Current Status
 ✅ MusicXML loading and rendering
