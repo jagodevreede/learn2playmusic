@@ -32,6 +32,13 @@ public final class ScoringEngine {
     /** Maximum timing deviation (ms) before score drops to 0. */
     private static final int TIMING_MAX_MS = 150;
 
+    /** Easy mode: a note counts as right when it is within ±50¢ of the expected pitch. */
+    private static final int EASY_PITCH_CENTS = 50;
+
+    /** Medium mode: forgiving onset window; duration is still a TODO. */
+    private static final int MEDIUM_TIMING_FULL_CREDIT_MS = 250;
+    private static final int MEDIUM_TIMING_MAX_MS = 500;
+
     /** How many points are awarded for a note that passes both pitch and timing windows. */
     private static final double POINTS_PER_CORRECT_NOTE = 1000.0;
 
@@ -43,42 +50,79 @@ public final class ScoringEngine {
 
     private ScoringEngine() { }
 
-    /** Evaluate a single note against the player's detection. */
+    /** Evaluate a single note using the strict (hard) rules. */
     public static ScoredNote evaluate(Note expected, int detectedMs, int detectedMidiNote,
                                       int pitchCentsDeviation, int timingMsDeviation) {
-        // Pitch scoring: full credit at ±50¢, linearly falls to 0 at ±200¢
-        double pitchScore = 1.0;
-        if (Math.abs(pitchCentsDeviation) > PITCH_FULL_CREDIT_CENTS) {
-            // Linearly fall off from 1.0 at ±50¢ to 0 at ±200¢
-            pitchScore = 1.0 - (double) Math.abs(pitchCentsDeviation) / PITCH_MAX_CENTS;
-            if (pitchScore < 0) pitchScore = 0;
-        } else {
-            pitchScore = 1.0;
-        }
+        return evaluate(expected, detectedMs, detectedMidiNote,
+                pitchCentsDeviation, timingMsDeviation, Difficulty.HARD);
+    }
 
-        // Timing credit: full credit at ±30ms, linearly falls to 0 at ±150ms
-        double timingScore = 1.0;
-        if (Math.abs(timingMsDeviation) > TIMING_FULL_CREDIT_MS) {
-            // Linearly fall off from 1.0 at ±30ms to 0 at ±150ms
-            timingScore = 1.0 - (double) (Math.abs(timingMsDeviation) - TIMING_FULL_CREDIT_MS) / (TIMING_MAX_MS - TIMING_FULL_CREDIT_MS);
-            if (timingScore < 0) timingScore = 0;
-        } else {
-            timingScore = 1.0;
+    /** Evaluate a single note using the rules of the selected difficulty. */
+    public static ScoredNote evaluate(Note expected, int detectedMs, int detectedMidiNote,
+                                      int pitchCentsDeviation, int timingMsDeviation,
+                                      Difficulty difficulty) {
+        if (difficulty == Difficulty.EASY) {
+            return evaluateEasy(expected, detectedMs, detectedMidiNote, pitchCentsDeviation);
         }
+        if (difficulty == Difficulty.MEDIUM) {
+            return evaluateMedium(expected, detectedMs, detectedMidiNote,
+                    pitchCentsDeviation, timingMsDeviation);
+        }
+        return evaluateStrict(expected, detectedMs, detectedMidiNote,
+                pitchCentsDeviation, timingMsDeviation);
+    }
 
-        // Overall note was correct only if both dimensions have non-zero scores
-        boolean wasCorrect = pitchScore > 0 && timingScore > 0;
-        boolean timingCorrect = timingScore > 0;
+    /**
+     * Easy: play the right note, whenever you like. Timing and duration are
+     * deliberately ignored so a beginner can focus on pitch only.
+     */
+    private static ScoredNote evaluateEasy(Note expected, int detectedMs, int detectedMidiNote,
+                                           int pitchCentsDeviation) {
+        boolean pitchCorrect = Math.abs(pitchCentsDeviation) <= EASY_PITCH_CENTS;
+        return new ScoredNote(expected, detectedMs, detectedMidiNote,
+                pitchCentsDeviation, 0,
+                pitchCorrect, true, pitchCorrect, pitchCorrect);
+    }
+
+    /**
+     * Medium: right note with a forgiving onset window.
+     * TODO: take note duration into account (held too short / too long).
+     */
+    private static ScoredNote evaluateMedium(Note expected, int detectedMs, int detectedMidiNote,
+                                             int pitchCentsDeviation, int timingMsDeviation) {
+        double pitchScore = credit(pitchCentsDeviation,
+                PITCH_FULL_CREDIT_CENTS, PITCH_MAX_CENTS);
+        double timingScore = credit(timingMsDeviation,
+                MEDIUM_TIMING_FULL_CREDIT_MS, MEDIUM_TIMING_MAX_MS);
         boolean pitchCorrect = pitchScore > 0;
-
-        // Streak continuity depends on whether THIS note passes.
-        // The caller maintains the previous "was correct" state.
-        boolean streakContinuing = wasCorrect;
-
+        boolean timingCorrect = timingScore > 0;
+        boolean correct = pitchCorrect && timingCorrect;
         return new ScoredNote(expected, detectedMs, detectedMidiNote,
                 pitchCentsDeviation, timingMsDeviation,
-                wasCorrect, timingCorrect, pitchCorrect,
-                streakContinuing);
+                correct, timingCorrect, pitchCorrect, correct);
+    }
+
+    /** Hard ("real"): right note at the right time, using the tight windows. */
+    private static ScoredNote evaluateStrict(Note expected, int detectedMs, int detectedMidiNote,
+                                             int pitchCentsDeviation, int timingMsDeviation) {
+        double pitchScore = credit(pitchCentsDeviation,
+                PITCH_FULL_CREDIT_CENTS, PITCH_MAX_CENTS);
+        double timingScore = credit(timingMsDeviation,
+                TIMING_FULL_CREDIT_MS, TIMING_MAX_MS);
+        boolean pitchCorrect = pitchScore > 0;
+        boolean timingCorrect = timingScore > 0;
+        boolean correct = pitchCorrect && timingCorrect;
+        return new ScoredNote(expected, detectedMs, detectedMidiNote,
+                pitchCentsDeviation, timingMsDeviation,
+                correct, timingCorrect, pitchCorrect, correct);
+    }
+
+    /** Linear credit: full inside the full-credit window, 0 at max, clamped. */
+    private static double credit(int deviation, int fullCredit, int max) {
+        int abs = Math.abs(deviation);
+        if (abs <= fullCredit) return 1.0;
+        if (abs >= max) return 0.0;
+        return 1.0 - (double) (abs - fullCredit) / (max - fullCredit);
     }
 
     /**

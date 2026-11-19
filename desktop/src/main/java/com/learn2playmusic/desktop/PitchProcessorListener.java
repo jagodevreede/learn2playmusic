@@ -2,6 +2,7 @@ package com.learn2playmusic.desktop;
 
 import com.learn2playmusic.core.model.Note;
 import com.learn2playmusic.core.model.Score;
+import com.learn2playmusic.core.scoring.Difficulty;
 import com.learn2playmusic.core.scoring.ScoringEngine;
 import com.learn2playmusic.core.scoring.ScoredNote;
 
@@ -22,8 +23,12 @@ public class PitchProcessorListener implements MicInput.PitchListener {
     /** Callback so the UI can show live score + streak. */
     public interface UiCallback {
         void onScoreUpdate(double score, int streak, int maxStreak);
-        // TODO: extend the callback with cents deviation and a note result so
-        //       the HUD meter and per-note colors can be driven in real time.
+
+        /** Fired for every detected note so the sheet can show green/red feedback. */
+        default void onNoteResult(int noteIndex, boolean correct) { }
+
+        /** Fired when a new performance starts so old note colors can be cleared. */
+        default void onPerformanceReset() { }
     }
 
     /** Minimum probability to accept a pitch reading (0..1). */
@@ -46,6 +51,8 @@ public class PitchProcessorListener implements MicInput.PitchListener {
     private UiCallback uiCallback;
     /** While the tuner screen is active the practice scorer must ignore mic frames. */
     private volatile boolean enabled = true;
+    /** Selected judging rules; easy (pitch only) is the default. */
+    private volatile Difficulty difficulty = Difficulty.EASY;
 
     public PitchProcessorListener(Score score) {
         this.score = score;
@@ -63,6 +70,11 @@ public class PitchProcessorListener implements MicInput.PitchListener {
         this.enabled = enabled;
     }
 
+    /** Choose how strictly a performance is judged. */
+    public void setDifficulty(Difficulty difficulty) {
+        this.difficulty = difficulty;
+    }
+
     /** Reset the clock to "now" so timing deviations are relative to the performance start. */
     public void startPerformance() {
         this.performanceStartMs = System.currentTimeMillis();
@@ -72,6 +84,9 @@ public class PitchProcessorListener implements MicInput.PitchListener {
         this.runningScore = 0.0;
         this.currentStreak = 0;
         this.maxStreak = 0;
+        if (uiCallback != null) {
+            uiCallback.onPerformanceReset();
+        }
         notifyUi();
     }
 
@@ -114,7 +129,7 @@ public class PitchProcessorListener implements MicInput.PitchListener {
 
         ScoredNote scored = ScoringEngine.evaluate(expected,
                 (int) Math.min(Integer.MAX_VALUE, timestampMs - performanceStartMs),
-                midiNote, pitchCentsDeviation, timingMsDeviation);
+                midiNote, pitchCentsDeviation, timingMsDeviation, difficulty);
 
         // TODO: apply the streak multiplier here too (ScoringEngine currently
         //       applies it only when evaluating a whole performance offline).
@@ -129,6 +144,9 @@ public class PitchProcessorListener implements MicInput.PitchListener {
             currentStreak = 0;
         }
 
+        if (uiCallback != null) {
+            uiCallback.onNoteResult(idx, scored.wasCorrect);
+        }
         notifyUi();
     }
 

@@ -6,7 +6,9 @@ import com.sheetmusic4j.engraving.layout.NoteAnchor;
 import javafx.scene.paint.Color;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Steps through notes in sync with the metronome.
@@ -32,6 +34,9 @@ public class ScheduledPlayback {
     private volatile boolean running = false;
     private int currentNoteIndex = 0;
 
+    /** Highlights owned by the play-through cursor (never overwrites scored colors). */
+    private final Set<MusicElement> playbackHighlights = new HashSet<>();
+
     // Count-down state
     private volatile int countdownBeat = 0;   // current beat within count-down (1-based)
     private volatile boolean countdownDone = false;
@@ -55,15 +60,23 @@ public class ScheduledPlayback {
         this.countdownBeat = 0;
         this.countdownDone = barsBefore == 0;
         this.playbackBeat = 0;
+        playbackHighlights.clear();
         sheetMusicView.clearAllHighlights();
         sheetMusicView.setCursorQuarters(0);
     }
 
-    /** Stop stepping and clear highlights/cursor. */
+    /** Stop stepping and clear the play-through highlights/cursor. */
     public void stop() {
         this.running = false;
-        sheetMusicView.clearAllHighlights();
+        clearPlaybackHighlights();
         sheetMusicView.setCursorQuarters(0);
+    }
+
+    private void clearPlaybackHighlights() {
+        for (MusicElement element : playbackHighlights) {
+            sheetMusicView.clearHighlight(element);
+        }
+        playbackHighlights.clear();
     }
 
     /** Called by the metronome on every beat. Handles count-down then note stepping. */
@@ -104,18 +117,21 @@ public class ScheduledPlayback {
             currentNoteIndex++;
         }
 
-        // TODO: color notes by accuracy (green = in tune, yellow = close,
-        //       red = wrong) once per-note scores are fed back from the
-        //       PitchProcessorListener. Today every played note is red.
-        // Highlight matching sheetmusic4j anchors by onset position
-        sheetMusicView.clearAllHighlights();
+        // The play-through marker is deliberately neutral: green/red are
+        // reserved for per-note scoring feedback from PitchProcessorListener.
+        // Clear only our own previous markers so scored colors survive.
+        clearPlaybackHighlights();
         if (!notesThisBeat.isEmpty()) {
             List<NoteAnchor> anchors = sheetMusicView.getSoundingAnchors();
             for (Note note : notesThisBeat) {
                 double onsetQuarters = note.startTick / (double) divisions;
                 for (NoteAnchor anchor : anchors) {
                     if (Math.abs(anchor.onsetQuarters() - onsetQuarters) < 0.01) {
-                        sheetMusicView.highlight(anchor.elementRef(), Color.RED);
+                        MusicElement element = anchor.elementRef();
+                        if (!sheetMusicView.hasHighlight(element)) {
+                            sheetMusicView.highlight(element, Color.web("#e0ad4a"));
+                            playbackHighlights.add(element);
+                        }
                         break;
                     }
                 }

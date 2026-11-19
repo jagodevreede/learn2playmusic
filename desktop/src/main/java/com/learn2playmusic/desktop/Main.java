@@ -3,6 +3,8 @@ package com.learn2playmusic.desktop;
 import com.learn2playmusic.core.model.Note;
 import com.learn2playmusic.core.model.Score;
 import com.learn2playmusic.core.parser.MusicXmlParser;
+import com.learn2playmusic.core.scoring.Difficulty;
+import com.sheetmusic4j.core.model.MusicElement;
 
 import javafx.application.Application;
 import javafx.application.Platform;
@@ -54,6 +56,8 @@ public class Main extends Application {
     private Scene scene;
     private SheetMusicView sheetMusicView;
     private List<Note> expectedNotes = new ArrayList<>();
+    /** Engraved elements corresponding to expectedNotes, for green/red feedback. */
+    private List<MusicElement> noteElements = new ArrayList<>();
     private int divisions = 4;
     private double tempoBpm = 60.0;
     private boolean playing = false;
@@ -89,6 +93,7 @@ public class Main extends Application {
     private ChoiceBox<String> tempoBox;
     private ChoiceBox<Metronome.Sound> soundBox;
     private ChoiceBox<String> countInBox;
+    private ChoiceBox<Difficulty> difficultyBox;
 
     private Label titleLabel;
     private Label tempoLabel;
@@ -302,6 +307,33 @@ public class Main extends Application {
             countInHeaderLabel.setText("Count-in: " + barsBefore + " bars");
         });
 
+        difficultyBox = new ChoiceBox<>();
+        difficultyBox.getItems().addAll(Difficulty.values());
+        difficultyBox.setValue(Difficulty.EASY);
+        difficultyBox.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(Difficulty difficulty) {
+                if (difficulty == null) return "";
+                String name = difficulty.name().toLowerCase();
+                return Character.toUpperCase(name.charAt(0)) + name.substring(1);
+            }
+
+            @Override
+            public Difficulty fromString(String string) {
+                return Difficulty.valueOf(string.toUpperCase());
+            }
+        });
+        difficultyBox.setOnAction(e -> {
+            Difficulty chosen = difficultyBox.getValue();
+            if (pitchListener != null) {
+                pitchListener.setDifficulty(chosen);
+                pitchListener.startPerformance();  // clear old colors + reset index
+            }
+            statusLabel.setText("Difficulty: "
+                    + difficultyBox.getConverter().toString(chosen)
+                    + (chosen == Difficulty.EASY ? " – right note only" : ""));
+        });
+
         micStartBtn = new Button("[ Start Mic ]");
         micStartBtn.getStyleClass().add("bracket-button");
         micStartBtn.setDisable(true);
@@ -376,6 +408,7 @@ public class Main extends Application {
                 settingsRow("Tempo", tempoBox),
                 settingsRow("Metronome", soundBox),
                 settingsRow("Count-in", countInBox),
+                settingsRow("Difficulty", difficultyBox),
                 settingsRow("Mic input", new HBox(6, micStartBtn, micStopBtn)),
                 settingsRow("Click track", new HBox(6, metroStartBtn, metroStopBtn)),
                 settingsRow("Sheet theme", row(
@@ -388,7 +421,7 @@ public class Main extends Application {
                         label("\u00B130ms", "settings-label"),
                         todo("Adjustable"))),
                 label("// TODO: audio tempo detection, live cents meter,\n"
-                        + "//         streak multiplier, note colors", "hint-label"));
+                        + "//         streak multiplier, duration-based medium", "hint-label"));
 
         return panel;
     }
@@ -669,7 +702,9 @@ public class Main extends Application {
             }
 
             // 2) Render the sheet music (page color stays white).
+            sheetMusicView.clearAllHighlights();
             sheetMusicView.load(path, title, score.getTempoBpm());
+            noteElements = sheetMusicView.mapNotesToElements(expectedNotes, divisions);
 
             // Prepare mic pitch detection for this score (the tuner keeps listening).
             if (pitchListener != null) {
@@ -677,6 +712,7 @@ public class Main extends Application {
             }
             pitchListener = new PitchProcessorListener(score);
             pitchListener.setEnabled(!tunerActive);
+            pitchListener.setDifficulty(difficultyBox.getValue());
             pitchListener.setUiCallback(new PitchProcessorListener.UiCallback() {
                 @Override
                 public void onScoreUpdate(double scoreValue, int streak, int maxStreak) {
@@ -688,6 +724,23 @@ public class Main extends Application {
                         // TODO: apply the streak multiplier in the live scoring path
                         //       (ScoringEngine only uses it in evaluatePerformance).
                     });
+                }
+
+                @Override
+                public void onNoteResult(int noteIndex, boolean correct) {
+                    Platform.runLater(() -> {
+                        if (noteIndex < 0 || noteIndex >= noteElements.size()) return;
+                        MusicElement element = noteElements.get(noteIndex);
+                        if (element == null) return;
+                        sheetMusicView.highlight(element, correct
+                                ? Color.web("#2bbf73")   // green = right note
+                                : Color.web("#ef6b6b"));  // red = wrong note
+                    });
+                }
+
+                @Override
+                public void onPerformanceReset() {
+                    Platform.runLater(() -> sheetMusicView.clearAllHighlights());
                 }
             });
             micInput.addListener(pitchListener);
@@ -701,6 +754,11 @@ public class Main extends Application {
         } catch (Exception ex) {
             ex.printStackTrace();
             statusLabel.setText("Error loading file: " + ex.getMessage());
+        }
+
+        // Verification helper: paint a few notes to check green/red feedback.
+        if (Boolean.getBoolean("demo.notes")) {
+            showDemoNoteResults();
         }
 
         // Auto-screenshot for headless verification.
@@ -733,6 +791,7 @@ public class Main extends Application {
         if (metronome != null) return;
         metronome = new Metronome(tempoBpm, soundBox.getValue());
         metronome.setBeatListener(this::onBeat);
+        if (pitchListener != null) pitchListener.startPerformance();
         metronome.start();
         metroStartBtn.setDisable(true);
         metroStopBtn.setDisable(false);
@@ -799,9 +858,19 @@ public class Main extends Application {
         updateMicButtons();
         micToggleBtn.setDisable(false);
 
-        sheetMusicView.clearAllHighlights();
         sheetMusicView.setCursorQuarters(0);
         statusLabel.setText("Play-through stopped");
+    }
+
+    /** Colors the first few notes for screenshot verification only. */
+    private void showDemoNoteResults() {
+        for (int i = 0; i < Math.min(6, noteElements.size()); i++) {
+            MusicElement element = noteElements.get(i);
+            if (element != null) {
+                sheetMusicView.highlight(element, i % 3 == 1
+                        ? Color.web("#ef6b6b") : Color.web("#2bbf73"));
+            }
+        }
     }
 
     /** Renders the current scene to a PNG file (used for headless verification). */

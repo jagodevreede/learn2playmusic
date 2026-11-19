@@ -8,6 +8,7 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
 - **Metronome**: Built-in metronome with adjustable tempo for timing practice
 - **Sound Variants**: CLICK, KICK, RIMSHOT, WOODBLOCK, COWBELL sounds
 - **Scoring System**: 1000-point maximum score with dynamic normalization, streak bonuses
+- **Difficulty modes**: Easy (right note only), Medium (forgiving timing), Hard (correct tempo)
 - **Performance Analysis**: Measures timing (±30ms) and pitch (±50 cents) accuracy
 - **Gamification**: Score/streak tracking for motivation
 
@@ -19,7 +20,7 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
 ## Usage
 1. Click `[ Load Score ]` in the header to open a MusicXML file
 2. Click `[ Settings ]` to open the settings panel:
-   - Tempo (auto from score, or manual override), metronome sound, count-in bars
+   - Tempo (auto from score, or manual override), metronome sound, count-in bars, difficulty
    - Microphone and metronome start/stop controls
 - The mic icon in the bottom-right HUD is clickable: grey with a red slash when
   off, green when on (tooltip / accessible text reflect the state)
@@ -40,13 +41,16 @@ Click the tuning-fork icon in the bottom-right HUD (the same icon returns from
 the tuner). The microphone starts automatically at launch. The tuner
 uses the same microphone input, finds the closest equal-tempered note (A4 = 440 Hz),
 and shows the cents deviation on a ±50 ¢ meter: green = in tune (±5 ¢),
-amber = close (±25 ¢), red = off. Start the mic from the tuner footer.
+amber = close (±25 ¢), red = off. Stop/Start controls remain in the tuner footer.
 Scoring is paused while the tuner is open.
 
 ## Scoring
-- Base score: 1000 points when every note matches pitch and timing.
-- Pitch: ±50¢ full credit, falls to 0 by ±200¢.
-- Timing: ±30ms full credit, falls to 0 by ±150ms.
+- **Easy** (default): only the correct note matters, regardless of when it is played.
+  Right notes are colored **green** on the sheet, wrong notes **red**.
+- **Medium**: right note with a forgiving onset window (±250ms full, ±500ms max).
+  Note duration checking is still a TODO.
+- **Hard**: right note at the right time (±30ms full, ±150ms max) — the "real tempo" rule.
+- Pitch: ±50¢ full credit, falls to 0 by ±200¢ (Easy uses ±50¢ as the pass window).
 - Streak bonus: ×1.05 per consecutive correct note after 3 in a row (capped at 1000).
 
 ## Audio-file Scoring (unit test / offline)
@@ -62,8 +66,9 @@ Run with `-Ddemo.screenshot=true` to capture a screenshot for verification:
 ```
 mvn -q exec:java -pl desktop -Dexec.mainClass=com.learn2playmusic.desktop.Main -Dexec.args="<file>" -Ddemo.screenshot=true
 ```
-Add `-Ddemo.settings=true` to also open the settings panel, or `-Ddemo.tuner=true`
-to capture the tuner screen (with sample values).
+Add `-Ddemo.settings=true` to also open the settings panel, `-Ddemo.notes=true`
+to paint sample green/red note feedback, or `-Ddemo.tuner=true` to capture the
+tuner screen (with sample values).
 
 ## Current Status
 ✅ MusicXML loading and rendering
@@ -79,6 +84,6 @@ to capture the tuner screen (with sample values).
 - Auto-detect tempo from the first 2 bars of audio (header currently reads the tempo from the score)
 - Drive the HUD mic meter from live RMS and show cents deviation (currently decorative)
 - Apply the streak multiplier to live scoring (offline `ScoringEngine` already does)
-- Color notes by accuracy: green / yellow / red (playback currently highlights red only)
+- Add a yellow "close" note color and duration scoring for Medium
 - Add a dark sheet-music theme toggle (the page is intentionally white)
 - Package as distributable JAR, implement drum detection support (future)
