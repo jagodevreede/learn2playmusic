@@ -1,0 +1,100 @@
+package com.learn2playmusic.desktop;
+
+import com.learn2playmusic.core.scoring.Difficulty;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Path;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class SessionSettingsTest {
+
+    @TempDir
+    Path tempDir;
+
+    @Test
+    void defaultsMatchTheCurrentGame() {
+        SessionSettings s = SessionSettings.defaults();
+        assertEquals(SessionSettings.Mode.GUIDED, s.getMode());
+        assertTrue(s.isStartMic());
+        assertFalse(s.isStartClick());
+        assertEquals(SessionSettings.TempoSource.AUTO, s.getTempoSource());
+        assertEquals(120.0, s.getManualBpm());
+        assertEquals(Metronome.Sound.CLICK, s.getMetronomeSound());
+        assertEquals(2, s.getCountInBars());
+        assertEquals(Difficulty.EASY, s.getDifficulty());
+        assertEquals(440.0, s.getReferencePitchHz());
+        assertTrue(s.isFitWidth());
+        assertTrue(s.isRemember());
+    }
+
+    @Test
+    void saveAndLoadRoundTrip() throws IOException {
+        Path file = tempDir.resolve("settings.properties");
+        SessionSettings s = SessionSettings.defaults();
+        s.applyValue(SessionSettings.KEY_MODE, "free");
+        s.applyValue(SessionSettings.KEY_TEMPO, "144");
+        s.applyValue(SessionSettings.KEY_METRO_SOUND, "COWBELL");
+        s.applyValue(SessionSettings.KEY_COUNT_IN, "4");
+        s.applyValue(SessionSettings.KEY_DIFFICULTY, "hard");
+        s.applyValue(SessionSettings.KEY_REF_PITCH, "442");
+        s.applyValue(SessionSettings.KEY_ZOOM, "180");
+        s.rememberScore("/tmp/example.mxl");
+        s.save(file);
+
+        SessionSettings loaded = SessionSettings.load(file);
+        assertEquals(SessionSettings.Mode.FREE, loaded.getMode());
+        assertEquals(SessionSettings.TempoSource.MANUAL, loaded.getTempoSource());
+        assertEquals(144.0, loaded.getManualBpm());
+        assertEquals(Metronome.Sound.COWBELL, loaded.getMetronomeSound());
+        assertEquals(4, loaded.getCountInBars());
+        assertEquals(Difficulty.HARD, loaded.getDifficulty());
+        assertEquals(442.0, loaded.getReferencePitchHz());
+        assertFalse(loaded.isFitWidth());
+        assertEquals(180, loaded.getZoomPercent());
+        assertEquals("/tmp/example.mxl", loaded.getScorePath());
+        assertEquals(1, loaded.getRecentScores().size());
+    }
+
+    @Test
+    void recentsAreCappedAtFive() {
+        SessionSettings s = SessionSettings.defaults();
+        for (int i = 0; i < 8; i++) {
+            s.rememberScore("/tmp/score" + i + ".mxl");
+        }
+        assertEquals(5, s.getRecentScores().size());
+        assertEquals("/tmp/score7.mxl", s.getRecentScores().get(0));
+        assertEquals("/tmp/score3.mxl", s.getRecentScores().get(4));
+    }
+
+    @Test
+    void invalidValuesAreRejected() {
+        SessionSettings s = SessionSettings.defaults();
+        assertThrows(IllegalArgumentException.class,
+                () -> s.applyValue(SessionSettings.KEY_TEMPO, "999"));
+        assertThrows(IllegalArgumentException.class,
+                () -> s.applyValue(SessionSettings.KEY_COUNT_IN, "3"));
+        assertThrows(IllegalArgumentException.class,
+                () -> s.applyValue(SessionSettings.KEY_DIFFICULTY, "impossible"));
+        assertThrows(IllegalArgumentException.class,
+                () -> s.applyValue("unknown", "1"));
+    }
+
+    @Test
+    void resetToDefaultsClearsEverythingInPlace() throws IOException {
+        Path file = tempDir.resolve("settings.properties");
+        SessionSettings s = SessionSettings.defaults();
+        s.applyValue(SessionSettings.KEY_DIFFICULTY, "hard");
+        s.rememberScore("/tmp/score.mxl");
+        s.markCliOverride(SessionSettings.KEY_DIFFICULTY);
+        s.save(file);
+
+        s.resetToDefaults();
+        assertEquals(Difficulty.EASY, s.getDifficulty());
+        assertNull(s.getScorePath());
+        assertTrue(s.getRecentScores().isEmpty());
+        assertFalse(s.hasCliOverride(SessionSettings.KEY_DIFFICULTY));
+    }
+}

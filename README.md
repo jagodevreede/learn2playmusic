@@ -1,4 +1,4 @@
-# Learn2PlayMusic - Saxophone Learning App
+# Learn2Play Music - Saxophone Learning App
 
 ## Overview
 A JavaFX desktop application that helps learn baritone saxophone using MusicXML sheet music. Features include:
@@ -18,18 +18,50 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
 - Launch with `mvn -q exec:java -pl desktop -Dexec.mainClass=com.learn2playmusic.desktop.Main`
 
 ## Usage
-1. Click `[ Load Score ]` in the header to open a MusicXML file
-2. Click `[ Settings ]` to open the settings panel:
-   - Tempo (auto from score, or manual override), metronome sound, count-in bars, difficulty
-   - Microphone and metronome start/stop controls
-- The mic icon in the bottom-right HUD is clickable: grey with a red slash when
-  off, green when on (tooltip / accessible text reflect the state)
-   - Placeholder rows (marked `TODO`) for dark sheet theme and adjustable windows
-3. Use `▶ Play Through` and `[ ■ Stop ]` in the bottom bar to run the exercise
-4. Score/streak and a decorative mic meter are shown in the bottom HUD
+1. The app opens on the **Session setup** screen. Configure everything up front:
+   - **Score**: choose a MusicXML file or pick one from the recent list (a preview
+     shows title, notes, bars and score tempo)
+   - **Session mode**: Guided practice (count-in + play-through + scoring), Free
+     practice (mic + click, no scoring) or Tuner only
+   - **Start behaviour**: start the mic and/or click track automatically
+   - **Tempo & click**: auto from score or manual BPM, metronome sound, count-in bars
+   - **Difficulty & judging**: Easy / Medium / Hard, with `TODO` placeholders for
+     adjustable pitch/timing windows
+   - **Audio & hardware / Appearance**: input device, A4 reference pitch, theme,
+     zoom, feedback colours, "remember these settings"
+2. Press `[ ▶ Start session ]`; `[ Open tuner ]` works without a score.
+   Settings are saved under `~/.learn2playmusic/settings.properties` and restored
+   on the next launch. `[ Reset to defaults ]` clears them.
+3. During the session the existing `[ Settings ]` panel still works — it is bound
+   to the same settings and changes are saved too. `[ Setup ]` in the header
+   returns to the setup screen.
+4. The mic icon in the bottom-right HUD is clickable: grey with a red slash when
+   off, green when on (tooltip / accessible text reflect the state)
+5. Use `▶ Play Through` and `[ ■ Stop ]` in the bottom bar to run another exercise.
+   Score/streak and a decorative mic meter are shown in the bottom HUD
 
 The UI uses a dark rounded "practice studio" theme like the reference screenshot;
 the sheet-music page itself stays white on purpose.
+
+### CLI options
+Every setup option can be passed on the command line. CLI values are **one-off
+overrides**: they are applied for that launch only and are not saved, unless you
+edit that field in the UI. Run with `--help` for the full list.
+
+```bash
+mvn -q exec:java -pl desktop \
+  -Dexec.mainClass=com.learn2playmusic.desktop.Main \
+  -Dexec.args="--score flight-of-the-bumblebee...mxl --difficulty hard \
+    --tempo 144 --metro-sound COWBELL --count-in 4 --mode guided --autostart"
+```
+
+Common options: `--score <file>` (also accepted as a positional argument),
+`--mode guided|free|tuner`, `--tempo auto|<bpm>`, `--metro-sound CLICK|KICK|RIMSHOT|WOODBLOCK|COWBELL|NONE`,
+`--count-in 0|1|2|4`, `--difficulty easy|medium|hard`, `--start-mic[=false]`,
+`--start-click[=false]`, `--feedback[=false]`, `--theme light|dark`, `--zoom fit|<percent>`,
+`--ref-pitch <hz>`, `--autostart`, `--reset-settings`, `--no-save`,
+`--settings-file <path>`. Options still marked `TODO` in the UI (mic device,
+adjustable judging windows, dark theme) are accepted but not wired up yet.
 
 MuseScore exports are lightly pre-processed before engraving: long editorial
 `slurring may be omitted...` notes that overlap the staff are removed, and when
@@ -102,8 +134,10 @@ Check the result with `ffprobe -v error -show_entries stream=codec_name,sample_r
 - **TarsosDSP**: Used for low-latency microphone capture and pitch detection
 
 ## Screenshot Verification
-Run with `-Ddemo.screenshot=true` to capture a screenshot for verification:
+Run with `-Ddemo.startup=true` to capture the setup screen, or
+`-Ddemo.screenshot=true` to auto-start a session and capture the practice view:
 ```
+mvn -q exec:java -pl desktop -Dexec.mainClass=com.learn2playmusic.desktop.Main -Ddemo.startup=true
 mvn -q exec:java -pl desktop -Dexec.mainClass=com.learn2playmusic.desktop.Main -Dexec.args="<file>" -Ddemo.screenshot=true
 ```
 Add `-Ddemo.settings=true` to also open the settings panel, `-Ddemo.notes=true`

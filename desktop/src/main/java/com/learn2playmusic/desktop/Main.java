@@ -41,12 +41,14 @@ import javafx.stage.Stage;
 import javafx.util.StringConverter;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * BariPractice Live - JavaFX practice UI.
+ * Learn2Play Music - JavaFX practice UI.
  *
  * <p>The layout follows the reference screenshot: a dark rounded panel with a
  * compact header, a white sheet-music page (intentionally NOT dark), a
@@ -54,9 +56,20 @@ import java.util.List;
  */
 public class Main extends Application {
 
+    private enum Screen { STARTUP, PRACTICE, TUNER }
+
     private Stage stage;
     private Scene scene;
     private SheetMusicView sheetMusicView;
+    private SessionSettings settings;
+    private CliOptions cli;
+    private java.nio.file.Path settingsPath;
+    private StartupView startupView;
+    private BorderPane header;
+    private Button setupBtn;
+    private Screen currentScreen = Screen.STARTUP;
+    private SessionSettings.Mode activeMode = SessionSettings.Mode.GUIDED;
+    private boolean syncingPanel = false;
     private List<Note> expectedNotes = new ArrayList<>();
     /** Engraved elements corresponding to expectedNotes, for green/red feedback. */
     private List<MusicElement> noteElements = new ArrayList<>();
@@ -116,7 +129,37 @@ public class Main extends Application {
     @Override
     public void start(Stage primaryStage) {
         stage = primaryStage;
-        stage.setTitle("BariPractice Live");
+        stage.setTitle("Learn2Play Music");
+
+        // ---------- Settings & CLI ------------------------------------------
+        cli = CliOptions.parse(getParameters().getRaw().toArray(String[]::new));
+        if (cli.help) {
+            System.out.println(cli.usage());
+            Platform.exit();
+            return;
+        }
+        if (cli.hasErrors()) {
+            System.err.println(String.join("\n", cli.errors));
+            System.err.println(cli.usage());
+            Platform.exit();
+            return;
+        }
+        settingsPath = cli.settingsFile != null
+                ? cli.settingsFile : SessionSettings.defaultPath();
+        if (cli.resetSettings) {
+            try {
+                Files.deleteIfExists(settingsPath);
+            } catch (IOException ex) {
+                System.err.println("Could not reset settings: " + ex.getMessage());
+            }
+            settings = SessionSettings.defaults();
+        } else {
+            settings = SessionSettings.load(settingsPath);
+        }
+        cli.applyTo(settings);  // one-off overrides, never persisted
+        if (Boolean.getBoolean("demo.tuner")) {
+            settings.setMode(SessionSettings.Mode.TUNER);
+        }
 
         sheetMusicView = new SheetMusicView();
 
@@ -131,16 +174,19 @@ public class Main extends Application {
                 new FileChooser.ExtensionFilter("MusicXML Files", "*.mxl", "*.xml"));
 
         createControls();
+        startupView = new StartupView(settings, fileChooser,
+                this::saveSettings, this::startSession,
+                this::openTunerFromSetup, this::resetSettings);
 
         // ---------- Header -------------------------------------------------
         VBox headerLeft = new VBox(loadBtn);
         VBox headerCenter = new VBox(2, titleLabel, tempoLabel);
         headerCenter.setAlignment(Pos.CENTER);
-        HBox headerButtons = new HBox(settingsBtn);
+        HBox headerButtons = new HBox(setupBtn, settingsBtn);
         VBox headerRight = new VBox(2, headerButtons, countInHeaderLabel);
         headerRight.setAlignment(Pos.TOP_RIGHT);
 
-        BorderPane header = new BorderPane();
+        header = new BorderPane();
         header.getStyleClass().add("header");
         header.setLeft(headerLeft);
         header.setCenter(headerCenter);
@@ -167,8 +213,8 @@ public class Main extends Application {
         practiceFooter = createFooter();
         tunerFooter = createTunerFooter();
 
-        // Screen switcher: practice view and tuner view share the same header.
-        StackPane screens = new StackPane(practiceCenter, tunerView);
+        // Screen switcher: setup, practice and tuner share the same window.
+        StackPane screens = new StackPane(practiceCenter, tunerView, startupView);
         VBox.setVgrow(screens, Priority.ALWAYS);
         StackPane footers = new StackPane(practiceFooter, tunerFooter);
         setNodeVisible(tunerView, false);
@@ -186,7 +232,7 @@ public class Main extends Application {
         stage.setScene(scene);
 
         // Zoom is set before show() so the first layout pass uses the right factor.
-        sheetMusicView.setZoom(1.5);
+        sheetMusicView.setZoom(settings.getZoomPercent() / 100.0);
 
         // Auto-size the engraved system to the viewport width.
         sheetMusicView.getScrollPane().viewportBoundsProperty().addListener(
@@ -194,26 +240,28 @@ public class Main extends Application {
 
         stage.show();
         updateMicButtons();
-        // Start listening immediately so both the practice HUD and the tuner
-        // are live as soon as the app opens.
-        startMic();
+        syncPanelFromSettings();
+        showScreen(Screen.STARTUP);
 
-        // Verification helpers for screenshots.
-        if (Boolean.getBoolean("demo.settings")) {
-            toggleSettings();
-        }
-        if (Boolean.getBoolean("demo.tuner")) {
-            switchScreen();
-            tunerView.showDemoValues();
+        if (Boolean.getBoolean("demo.startup")) {
+            Platform.runLater(() -> takeSnapshot(
+                    "/private/var/folders/rj/ft2p1x0973zb2dt2d757mchm0000gn/T/opencode/startup.png"));
         }
 
-        // Auto-load a file supplied as a command-line argument (deferred so the
-        // first layout pass has produced valid viewport bounds).
-        if (getParameters().getRaw().size() > 0) {
-            File file = new File(getParameters().getRaw().get(0));
+        // Verification helpers / explicit --autostart skip the setup screen.
+        boolean autoStart = cli.autoStart
+                || Boolean.getBoolean("demo.settings")
+                || Boolean.getBoolean("demo.tuner")
+                || Boolean.getBoolean("demo.screenshot")
+                || Boolean.getBoolean("demo.notes");
+        if (autoStart) {
             Platform.runLater(() -> {
                 updateSystemWidth();
-                loadFileFrom(file);
+                startSession();
+                if (Boolean.getBoolean("demo.tuner")) tunerView.showDemoValues();
+                if (Boolean.getBoolean("demo.settings") && currentScreen != Screen.STARTUP) {
+                    toggleSettings();
+                }
             });
         }
     }
@@ -240,6 +288,10 @@ public class Main extends Application {
 
         settingsBtn = bracketGearButton("Settings", e -> toggleSettings());
 
+        setupBtn = new Button("[ Setup ]");
+        setupBtn.getStyleClass().add("bracket-button");
+        setupBtn.setOnAction(e -> showScreen(Screen.STARTUP));
+
         // Tuning-fork icon buttons replace the old text button in the header.
         tunerToggleBtn = new Button();
         tunerToggleBtn.getStyleClass().add("tuner-toggle-button");
@@ -247,7 +299,7 @@ public class Main extends Application {
 
         tunerReturnBtn = new Button();
         tunerReturnBtn.getStyleClass().add("tuner-toggle-button");
-        tunerReturnBtn.setOnAction(e -> switchScreen());
+        tunerReturnBtn.setOnAction(e -> returnFromTuner());
 
         tunerToggleBtn.setGraphic(tuningForkGlyph());
         tunerReturnBtn.setGraphic(tuningForkGlyph());
@@ -265,22 +317,18 @@ public class Main extends Application {
         tempoBox.getItems().addAll("60", "70", "80", "90", "100", "110", "120", "140", "160", "180", "200");
         tempoBox.setValue(AUTO_TEMPO);
         tempoBox.setOnAction(e -> {
-            if (AUTO_TEMPO.equals(tempoBox.getValue())) {
-                tempoBpm = scoreTempoBpm;  // back to the score's own tempo
-            } else {
-                try {
-                    tempoBpm = Double.parseDouble(tempoBox.getValue());
-                } catch (NumberFormatException ignored) {
-                    return;  // ChoiceBox values are known-good numbers.
-                }
-            }
-            updateTempoLabel();
+            if (syncingPanel) return;
+            settings.applyValue(SessionSettings.KEY_TEMPO,
+                    AUTO_TEMPO.equals(tempoBox.getValue()) ? "auto" : tempoBox.getValue());
+            settings.clearCliOverride(SessionSettings.KEY_TEMPO);
+            updateEffectiveTempo();
             // A running metronome must restart so beat 1 and the shared clock
             // move to the new tempo. During a play-through the control is disabled.
             if (metronome != null && metronome.isRunning() && !playing) {
                 stopMetronome();
                 startMetronome();
             }
+            saveSettings();
         });
 
         soundBox = new ChoiceBox<>();
@@ -297,18 +345,24 @@ public class Main extends Application {
                 return Metronome.Sound.valueOf(string);
             }
         });
+        soundBox.setOnAction(e -> {
+            if (syncingPanel) return;
+            settings.applyValue(SessionSettings.KEY_METRO_SOUND, soundBox.getValue().name());
+            settings.clearCliOverride(SessionSettings.KEY_METRO_SOUND);
+            saveSettings();
+        });
 
         countInBox = new ChoiceBox<>();
         countInBox.getItems().addAll("0 bars", "1 bar", "2 bars", "4 bars");
         countInBox.setValue("2 bars");
         countInBox.setOnAction(e -> {
-            barsBefore = switch (countInBox.getValue()) {
-                case "0 bars" -> 0;
-                case "1 bar" -> 1;
-                case "4 bars" -> 4;
-                default -> 2;
-            };
+            if (syncingPanel) return;
+            settings.applyValue(SessionSettings.KEY_COUNT_IN,
+                    countInBox.getValue().replace(" bars", "").replace(" bar", ""));
+            settings.clearCliOverride(SessionSettings.KEY_COUNT_IN);
+            barsBefore = settings.getCountInBars();
             countInHeaderLabel.setText("Count-in: " + barsBefore + " bars");
+            saveSettings();
         });
 
         difficultyBox = new ChoiceBox<>();
@@ -328,13 +382,17 @@ public class Main extends Application {
             }
         });
         difficultyBox.setOnAction(e -> {
+            if (syncingPanel) return;
             Difficulty chosen = difficultyBox.getValue();
+            settings.applyValue(SessionSettings.KEY_DIFFICULTY, chosen.name());
+            settings.clearCliOverride(SessionSettings.KEY_DIFFICULTY);
             if (pitchListener != null) {
                 pitchListener.setDifficulty(chosen);  // also resets score + note colors
             }
             statusLabel.setText("Difficulty: "
                     + difficultyBox.getConverter().toString(chosen)
                     + (chosen == Difficulty.EASY ? " – right note only" : ""));
+            saveSettings();
         });
 
         micStartBtn = new Button("[ Start Mic ]");
@@ -608,29 +666,43 @@ public class Main extends Application {
         settingsPanel.setMouseTransparent(!show);
     }
 
-    /** Switch between the score-practice screen and the microphone tuner. */
-    private void switchScreen() {
-        if (!tunerActive && playing) {
+    /** Show one of the three app screens and update all screen-dependent UI. */
+    private void showScreen(Screen screen) {
+        if (playing && screen != Screen.PRACTICE) {
             stopPlayThrough();  // don't leave an exercise running in the background
         }
-        tunerActive = !tunerActive;
-        setNodeVisible(practiceCenter, !tunerActive);
-        setNodeVisible(practiceFooter, !tunerActive);
+        currentScreen = screen;
+        tunerActive = screen == Screen.TUNER;
+        boolean startup = screen == Screen.STARTUP;
+
+        setNodeVisible(startupView, startup);
+        setNodeVisible(header, !startup);
+        setNodeVisible(practiceCenter, screen == Screen.PRACTICE);
+        setNodeVisible(practiceFooter, screen == Screen.PRACTICE);
         setNodeVisible(tunerView, tunerActive);
         setNodeVisible(tunerFooter, tunerActive);
         tunerView.setActive(tunerActive);
         if (pitchListener != null) {
-            pitchListener.setEnabled(!tunerActive);
+            // Free practice runs the mic without scoring.
+            pitchListener.setEnabled(screen == Screen.PRACTICE
+                    && activeMode == SessionSettings.Mode.GUIDED);
         }
+        if (settingsPanel.isVisible()) toggleSettings();
 
+        if (startup) {
+            startupView.refresh();
+            return;
+        }
         if (tunerActive) {
-            if (settingsPanel.isVisible()) toggleSettings();
             titleLabel.setText("Chromatic Tuner");
             tempoLabel.setText("\u266A nearest note  \u00B7  microphone input");
             countInHeaderLabel.setText("");
             setNodeVisible(settingsBtn, false);
             loadBtn.setDisable(true);
-            statusLabel.setText("Tuner \u2013 start the mic to see pitch");
+            if (micInput != null && !micInput.isRunning()) startMic();
+            if (micInput == null || !micInput.isRunning()) {
+                statusLabel.setText("Tuner \u2013 start the mic to see pitch");
+            }
         } else {
             titleLabel.setText(loadedTitle);
             updateTempoLabel();
@@ -639,6 +711,24 @@ public class Main extends Application {
             loadBtn.setDisable(false);
             statusLabel.setText("Practice view");
         }
+    }
+
+    /** Toggle between practice and tuner (used by the tuning-fork buttons). */
+    private void switchScreen() {
+        showScreen(tunerActive ? Screen.PRACTICE : Screen.TUNER);
+    }
+
+    /** Leave the tuner, returning to practice when a score is loaded, else setup. */
+    private void returnFromTuner() {
+        showScreen(expectedNotes.isEmpty() ? Screen.STARTUP : Screen.PRACTICE);
+    }
+
+    /** Shortcut from the setup screen: enter the tuner without a score. */
+    private void openTunerFromSetup() {
+        settings.setMode(SessionSettings.Mode.TUNER);
+        saveSettings();
+        showScreen(Screen.TUNER);
+        startMic();
     }
 
     /** Keep all mic buttons (settings + tuner footer) in sync with the mic state. */
@@ -656,9 +746,66 @@ public class Main extends Application {
             tempoLabel.setText("\u266A nearest note  \u00B7  microphone input");
             return;
         }
-        String source = AUTO_TEMPO.equals(tempoBox.getValue()) ? "Auto-Detected" : "Manual";
-        tempoLabel.setText(String.format("\u266A = %.0f (%s)", tempoBpm, source));
+        boolean auto = settings.getTempoSource() == SessionSettings.TempoSource.AUTO;
+        tempoLabel.setText(String.format("\u266A = %.0f (%s)",
+                tempoBpm, auto ? "Auto-Detected" : "Manual"));
         // TODO: tempo is read from the MusicXML file today; detect it from audio.
+    }
+
+    /** Recompute the effective BPM after a tempo or score change. */
+    private void updateEffectiveTempo() {
+        tempoBpm = settings.getTempoSource() == SessionSettings.TempoSource.AUTO
+                ? scoreTempoBpm : settings.getManualBpm();
+        updateTempoLabel();
+    }
+
+    /** Persist settings unless disabled for this launch or by the user. */
+    private void saveSettings() {
+        if (cli != null && cli.noSave) return;
+        if (settings == null) return;
+        if (!settings.isRemember()) {
+            // Forget the saved session, unless "off" came from a one-off CLI override.
+            if (!settings.hasCliOverride(SessionSettings.KEY_REMEMBER)) {
+                try {
+                    Files.deleteIfExists(settingsPath);
+                } catch (IOException ignored) { }
+            }
+            return;
+        }
+        try {
+            settings.save(settingsPath);
+        } catch (IOException ex) {
+            System.err.println("Could not save settings: " + ex.getMessage());
+        }
+    }
+
+    /** Discard saved settings and restore built-in defaults. */
+    private void resetSettings() {
+        settings.resetToDefaults();
+        if (cli != null) cli.overrides.clear();
+        saveSettings();
+        syncPanelFromSettings();
+        startupView.setStatus("Settings reset to defaults");
+    }
+
+    /** Copy the current settings model into the in-session settings panel. */
+    private void syncPanelFromSettings() {
+        syncingPanel = true;
+        try {
+            String bpm = settings.getTempoSource() == SessionSettings.TempoSource.AUTO
+                    ? AUTO_TEMPO : String.valueOf((int) settings.getManualBpm());
+            if (!tempoBox.getItems().contains(bpm)) tempoBox.getItems().add(bpm);
+            tempoBox.setValue(bpm);
+            soundBox.setValue(settings.getMetronomeSound());
+            countInBox.setValue(settings.getCountInBars() == 1
+                    ? "1 bar" : settings.getCountInBars() + " bars");
+            difficultyBox.setValue(settings.getDifficulty());
+            barsBefore = settings.getCountInBars();
+            countInHeaderLabel.setText("Count-in: " + barsBefore + " bars");
+            updateEffectiveTempo();
+        } finally {
+            syncingPanel = false;
+        }
     }
 
     /** Recompute SheetView system width from the current viewport size. */
@@ -679,9 +826,51 @@ public class Main extends Application {
     // Actions
     // ----------------------------------------------------------------------
 
+    /** Apply everything configured on the setup screen and start the session. */
+    private void startSession() {
+        if (currentScreen != Screen.STARTUP) return;
+
+        SessionSettings.Mode mode = settings.getMode();
+        activeMode = mode;
+        String score = settings.getScorePath();
+        boolean hasScore = score != null && !score.isBlank() && new File(score).isFile();
+        if (mode != SessionSettings.Mode.TUNER && !hasScore) {
+            startupView.setStatus("Choose a score first, or open the tuner.");
+            return;
+        }
+
+        syncPanelFromSettings();
+        if (hasScore) {
+            loadFileFrom(new File(score));
+        }
+        saveSettings();
+
+        if (mode == SessionSettings.Mode.TUNER) {
+            showScreen(Screen.TUNER);
+            startMic();
+            return;
+        }
+
+        showScreen(Screen.PRACTICE);
+        if (settings.isStartMic()) startMic();
+        if (settings.isStartClick()) startMetronome();
+        if (mode == SessionSettings.Mode.GUIDED && !expectedNotes.isEmpty()) {
+            startPlayThrough();
+        } else if (mode == SessionSettings.Mode.FREE) {
+            statusLabel.setText("Free practice \u2013 mic and click ready");
+        }
+
+        // Capture after the screen switch so the snapshot shows the session, not setup.
+        if (Boolean.getBoolean("demo.screenshot")) {
+            Platform.runLater(() -> takeSnapshot(
+                    "/private/var/folders/rj/ft2p1x0973zb2dt2d757mchm0000gn/T/opencode/scene.png"));
+        }
+    }
+
     private void loadFile() {
         File selectedFile = fileChooser.showOpenDialog(stage);
         if (selectedFile == null) return;
+        settings.clearCliOverride(SessionSettings.KEY_SCORE);
         loadFileFrom(selectedFile);
     }
 
@@ -698,16 +887,14 @@ public class Main extends Application {
             this.expectedNotes.addAll(score.getNotes());
             this.divisions = score.getDivisions();
             this.scoreTempoBpm = score.getTempoBpm();
-            this.tempoBpm = scoreTempoBpm;
-            tempoBox.setValue(AUTO_TEMPO);
-            updateTempoLabel();
+            updateEffectiveTempo();
 
             String title = score.getTitle();
             if (title == null || title.isBlank() || title.equalsIgnoreCase("Untitled")) {
                 title = selectedFile.getName();
             }
             loadedTitle = title;
-            if (!tunerActive) {
+            if (currentScreen == Screen.PRACTICE) {
                 titleLabel.setText(title);
             }
 
@@ -727,7 +914,8 @@ public class Main extends Application {
             }
             pitchListener = new PitchProcessorListener(score);
             pitchListener.attachClock(clock);
-            pitchListener.setEnabled(!tunerActive);
+            pitchListener.setEnabled(currentScreen == Screen.PRACTICE
+                    && activeMode == SessionSettings.Mode.GUIDED);
             pitchListener.setDifficulty(difficultyBox.getValue());
             scoreLabel.setText(String.format("SCORE: %04.0f / %.0f",
                     0.0, pitchListener.getMaxScore()));
@@ -755,6 +943,7 @@ public class Main extends Application {
                         if (scheduledPlayback != null) {
                             scheduledPlayback.releaseHighlight(element);
                         }
+                        if (!settings.isShowFeedback()) return;
                         sheetMusicView.highlight(element, correct
                                 ? Color.web("#2bbf73")   // green = right note
                                 : Color.web("#ef6b6b"));  // red = wrong note
@@ -773,6 +962,11 @@ public class Main extends Application {
             metroStartBtn.setDisable(false);
             playBtn.setDisable(false);
 
+            // A CLI-supplied score is a one-off; user-picked scores go into recents.
+            if (!settings.hasCliOverride(SessionSettings.KEY_SCORE)) {
+                settings.rememberScore(selectedFile.getAbsolutePath());
+                saveSettings();
+            }
             statusLabel.setText("Loaded " + expectedNotes.size() + " notes, " + tempoBpm + " bpm");
         } catch (Exception ex) {
             ex.printStackTrace();
@@ -784,10 +978,6 @@ public class Main extends Application {
             showDemoNoteResults();
         }
 
-        // Auto-screenshot for headless verification.
-        if (Boolean.getBoolean("demo.screenshot")) {
-            takeSnapshot("/private/var/folders/rj/ft2p1x0973zb2dt2d757mchm0000gn/T/opencode/scene.png");
-        }
     }
 
     private void startMic() {

@@ -1,0 +1,85 @@
+package com.learn2playmusic.desktop;
+
+import com.learn2playmusic.core.scoring.Difficulty;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Path;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class CliOptionsTest {
+
+    @TempDir
+    Path tempDir;
+
+    @Test
+    void parsesPositionalScoreAndLongOptions() {
+        CliOptions cli = CliOptions.parse(new String[]{
+                "/tmp/score.mxl", "--mode", "free", "--tempo=132",
+                "--metro-sound", "WOODBLOCK", "--count-in", "4",
+                "--difficulty", "hard", "--start-mic=false", "--feedback=false",
+                "--no-save", "--autostart"
+        });
+        assertFalse(cli.hasErrors());
+        assertTrue(cli.autoStart);
+        assertTrue(cli.noSave);
+        assertEquals(8, cli.overrides.size());
+
+        SessionSettings s = SessionSettings.defaults();
+        cli.applyTo(s);
+        assertEquals("/tmp/score.mxl", s.getScorePath());
+        assertEquals(SessionSettings.Mode.FREE, s.getMode());
+        assertEquals(SessionSettings.TempoSource.MANUAL, s.getTempoSource());
+        assertEquals(132.0, s.getManualBpm());
+        assertEquals(Metronome.Sound.WOODBLOCK, s.getMetronomeSound());
+        assertEquals(4, s.getCountInBars());
+        assertEquals(Difficulty.HARD, s.getDifficulty());
+        assertFalse(s.isStartMic());
+        assertFalse(s.isShowFeedback());
+    }
+
+    @Test
+    void cliOverridesAreOneOffUnlessEditedInTheUi() throws IOException {
+        Path file = tempDir.resolve("settings.properties");
+        SessionSettings saved = SessionSettings.defaults();
+        saved.save(file);
+
+        CliOptions cli = CliOptions.parse(new String[]{
+                "--difficulty", "hard", "--tempo", "180", "--score", "/tmp/cli.mxl"});
+        SessionSettings s = SessionSettings.load(file);
+        cli.applyTo(s);
+        assertEquals(Difficulty.HARD, s.getDifficulty());
+        assertTrue(s.hasCliOverride(SessionSettings.KEY_DIFFICULTY));
+
+        // Saving as-is must not change the persisted file.
+        s.save(file);
+        SessionSettings reloaded = SessionSettings.load(file);
+        assertEquals(Difficulty.EASY, reloaded.getDifficulty());
+        assertNull(reloaded.getScorePath());
+
+        // Once the user edits the field, the new value becomes the saved default.
+        s.applyValue(SessionSettings.KEY_DIFFICULTY, "medium");
+        s.clearCliOverride(SessionSettings.KEY_DIFFICULTY);
+        s.save(file);
+        assertEquals(Difficulty.MEDIUM, SessionSettings.load(file).getDifficulty());
+    }
+
+    @Test
+    void reportsUnknownOptionsAndMissingValues() {
+        CliOptions cli = CliOptions.parse(new String[]{"--bogus", "--tempo"});
+        assertTrue(cli.hasErrors());
+        assertEquals(2, cli.errors.size());
+    }
+
+    @Test
+    void helpAndResetFlagsAreRecognised() {
+        CliOptions cli = CliOptions.parse(new String[]{"--help", "--reset-settings",
+                "--settings-file=/tmp/custom.properties"});
+        assertTrue(cli.help);
+        assertTrue(cli.resetSettings);
+        assertEquals(Path.of("/tmp/custom.properties"), cli.settingsFile);
+        assertFalse(cli.hasErrors());
+    }
+}
