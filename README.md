@@ -7,7 +7,7 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
 - **Real-time Pitch Detection**: Uses microphone input with TarsosDSP for saxophone detection
 - **Metronome**: Built-in metronome with adjustable tempo for timing practice
 - **Sound Variants**: CLICK, KICK, RIMSHOT, WOODBLOCK, COWBELL sounds
-- **Scoring System**: 1000-point maximum score with dynamic normalization, streak bonuses
+- **Scoring System**: length-aware maximum (500/750/1000 by difficulty) with a live streak multiplier
 - **Difficulty modes**: Easy (right note only), Medium (forgiving timing), Hard (correct tempo)
 - **Performance Analysis**: Measures timing (±30ms) and pitch (±50 cents) accuracy
 - **Gamification**: Score/streak tracking for motivation
@@ -45,16 +45,33 @@ amber = close (±25 ¢), red = off. Stop/Start controls remain in the tuner foot
 Scoring is paused while the tuner is open.
 
 ## Scoring
-- **Easy** (default): only the correct note matters, regardless of when it is played.
+The attainable maximum depends on both **difficulty** and **piece length**:
+
+| Difficulty | Max score (full-length piece) |
+| --- | --- |
+| Easy | 500 |
+| Medium | 750 |
+| Hard | 1000 |
+
+A piece is considered full-length at 100 notes; shorter pieces scale down
+proportionally (e.g. a 10-note exercise caps at 100 on Hard, 50 on Easy).
+This is why a 1000 is much harder to earn on a long, two-page score than on a
+short exercise.
+
+The cap is only reached when **every note is good** and the **streak is unbroken**.
+Points are spread across the notes and multiplied by the current streak
+(×1.00 → ×2.00, +0.05 per consecutive correct note), so one mistake both costs
+quality and breaks the multiplier — the maximum cannot be reached early.
+
+- **Easy** (default): only the correct note matters, regardless of timing.
   Right notes are colored **green** on the sheet, wrong notes **red**.
 - **Medium**: right note with a forgiving onset window (±250ms full, ±500ms max).
   Note duration checking is still a TODO.
 - **Hard**: right note at the right time (±30ms full, ±150ms max) — the "real tempo" rule.
 - Pitch: ±50¢ full credit, falls to 0 by ±200¢ (Easy uses ±50¢ as the pass window).
-- Streak bonus: ×1.05 per consecutive correct note after 3 in a row (capped at 1000).
 
 ## Audio-file Scoring (unit test / offline)
-`FilePitchDetector` runs YIN pitch detection over an MP3/WAV file, aligns detections to the score's expected note start times (nearest-in-time detection matching expected MIDI), and scores via `ScoringEngine`. It handles transposing instruments (e.g., baritone sax = down 21 semitones) automatically from the MusicXML `<transpose>` element. The included fixture (`the b on sax.mxl` + `.wav`) yields 1000 (base) / 1000 (capped).
+`FilePitchDetector` runs YIN pitch detection over an MP3/WAV file, aligns detections to the score's expected note start times (nearest-in-time detection matching expected MIDI), and scores via `ScoringEngine`. It handles transposing instruments (e.g., baritone sax = down 21 semitones) automatically from the MusicXML `<transpose>` element. The included fixture (`the b on sax.mxl` + `.wav`) yields a perfect score up to the cap for its length and difficulty.
 
 ## Architecture
 - **core module**: Pure Java library for parsing and scoring
@@ -75,7 +92,7 @@ tuner screen (with sample values).
 ✅ Microphone input with pitch detection  
 ✅ Metronome with multiple sound variants  
 ✅ Real-time scoring and streaks  
-✅ Offline audio-file scoring (MP3/WAV → 0–1000 score)  
+✅ Offline audio-file scoring (MP3/WAV → length/difficulty-aware score)  
 ✅ Transposing-instrument support (baritone sax: chromatic −9 + octave −1)  
 ✅ Intuitive UI with all required controls  
 ✅ Viewport sizing fixed (no more right-edge clipping)  
@@ -83,7 +100,6 @@ tuner screen (with sample values).
 ## Next Steps (TODO markers are in the code)
 - Auto-detect tempo from the first 2 bars of audio (header currently reads the tempo from the score)
 - Drive the HUD mic meter from live RMS and show cents deviation (currently decorative)
-- Apply the streak multiplier to live scoring (offline `ScoringEngine` already does)
 - Add a yellow "close" note color and duration scoring for Medium
 - Add a dark sheet-music theme toggle (the page is intentionally white)
 - Package as distributable JAR, implement drum detection support (future)

@@ -37,10 +37,13 @@ public class ScoredNote {
     /** True if this note contributed to the current streak (i.e., wasCorrect && previous was also correct). */
     public final boolean streakContinuing;
 
+    /** Performance quality 0..1 for the selected difficulty; 1 = full credit. */
+    public final double quality;
+
     public ScoredNote(Note expected, int detectedAtMs, int detectedMidiNote,
                       int pitchCentsDeviation, int timingMsDeviation,
                       boolean wasCorrect, boolean wasTimingCorrect, boolean wasPitchCorrect,
-                      boolean streakContinuing) {
+                      boolean streakContinuing, double quality) {
         this.expected = expected;
         this.detectedAtMs = detectedAtMs;
         this.detectedMidiNote = detectedMidiNote;
@@ -50,6 +53,7 @@ public class ScoredNote {
         this.wasTimingCorrect = wasTimingCorrect;
         this.wasPitchCorrect = wasPitchCorrect;
         this.streakContinuing = streakContinuing;
+        this.quality = quality;
     }
 
     public Note getExpected() {
@@ -66,6 +70,11 @@ public class ScoredNote {
 
     public boolean wasPitchCorrect() {
         return wasPitchCorrect;
+    }
+
+    /** Quality of this note (0..1) for the active difficulty. */
+    public double quality() {
+        return quality;
     }
 
     @Override

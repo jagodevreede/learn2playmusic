@@ -3,6 +3,7 @@ package com.learn2playmusic.desktop;
 import com.learn2playmusic.core.model.Note;
 import com.learn2playmusic.core.model.Score;
 import com.learn2playmusic.core.scoring.Difficulty;
+import com.learn2playmusic.core.scoring.ScoreTracker;
 import com.learn2playmusic.core.scoring.ScoringEngine;
 import com.learn2playmusic.core.scoring.ScoredNote;
 
@@ -45,9 +46,7 @@ public class PitchProcessorListener implements MicInput.PitchListener {
     private volatile long lastAcceptedMs = 0;
     private volatile int acceptedCount = 0;
 
-    private double runningScore = 0.0;
-    private int currentStreak = 0;
-    private int maxStreak = 0;
+    private volatile ScoreTracker tracker;
     private UiCallback uiCallback;
     /** While the tuner screen is active the practice scorer must ignore mic frames. */
     private volatile boolean enabled = true;
@@ -59,6 +58,7 @@ public class PitchProcessorListener implements MicInput.PitchListener {
         for (Note note : score.getNotes()) {
             expectedNotes.add(note);
         }
+        startPerformance();
     }
 
     public void setUiCallback(UiCallback cb) {
@@ -70,9 +70,10 @@ public class PitchProcessorListener implements MicInput.PitchListener {
         this.enabled = enabled;
     }
 
-    /** Choose how strictly a performance is judged. */
+    /** Choose how strictly a performance is judged (also resets the score). */
     public void setDifficulty(Difficulty difficulty) {
         this.difficulty = difficulty;
+        startPerformance();
     }
 
     /** Reset the clock to "now" so timing deviations are relative to the performance start. */
@@ -81,9 +82,7 @@ public class PitchProcessorListener implements MicInput.PitchListener {
         this.lastAcceptedMs = 0;
         this.acceptedCount = 0;
         this.noteIndex.set(0);
-        this.runningScore = 0.0;
-        this.currentStreak = 0;
-        this.maxStreak = 0;
+        this.tracker = new ScoreTracker(expectedNotes.size(), difficulty);
         if (uiCallback != null) {
             uiCallback.onPerformanceReset();
         }
@@ -131,17 +130,10 @@ public class PitchProcessorListener implements MicInput.PitchListener {
                 (int) Math.min(Integer.MAX_VALUE, timestampMs - performanceStartMs),
                 midiNote, pitchCentsDeviation, timingMsDeviation, difficulty);
 
-        // TODO: apply the streak multiplier here too (ScoringEngine currently
-        //       applies it only when evaluating a whole performance offline).
-        // Update running score / streak.
+        tracker.add(scored);
         if (scored.wasCorrect) {
             acceptedCount++;
             lastAcceptedMs = timestampMs;
-            currentStreak++;
-            if (currentStreak > maxStreak) maxStreak = currentStreak;
-            runningScore += 1000.0 / expectedNotes.size();
-        } else {
-            currentStreak = 0;
         }
 
         if (uiCallback != null) {
@@ -155,9 +147,23 @@ public class PitchProcessorListener implements MicInput.PitchListener {
     }
 
     private void notifyUi() {
-        if (uiCallback != null) {
-            uiCallback.onScoreUpdate(runningScore, currentStreak, maxStreak);
+        if (uiCallback != null && tracker != null) {
+            uiCallback.onScoreUpdate(tracker.getScore(),
+                    tracker.getCurrentStreak(), tracker.getMaxStreak());
         }
+    }
+
+    /** Highest attainable score for this score and difficulty. */
+    public double getMaxScore() {
+        return tracker == null ? 0.0 : tracker.getMaxScore();
+    }
+
+    public int getCurrentStreak() {
+        return tracker == null ? 0 : tracker.getCurrentStreak();
+    }
+
+    public int getMaxStreak() {
+        return tracker == null ? 0 : tracker.getMaxStreak();
     }
 
     private int noteFromFrequency(double frequencyHz) {

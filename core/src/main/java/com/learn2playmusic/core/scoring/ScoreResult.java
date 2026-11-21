@@ -3,18 +3,18 @@ package com.learn2playmusic.core.scoring;
 /**
  * The result of a full performance evaluation.
  * <p>
- * The total score is normalized to a 0‑1000 scale based on the number of
- * expected notes in the loaded piece. A streak multiplier can boost the
- * final score above the base value.
+ * The attainable maximum depends on the selected difficulty and the length
+ * of the piece (see {@link ScoringEngine#maxScore}). The streak multiplier is
+ * already included in {@link #finalScore}.
  */
 public class ScoreResult {
-    /** The raw score before any streak multiplier, 0‑1000. */
+    /** Points earned before applying the streak multiplier. */
     public final double baseScore;
 
-    /** The maximum possible raw score if every note were perfect, always 1000. */
+    /** Highest attainable score for this piece and difficulty. */
     public final double maxPossibleScore;
 
-    /** Streak‑adjusted final score. May be > maxPossibleScore if streak bonus is active. */
+    /** Final score including the streak multiplier, never above maxPossibleScore. */
     public final double finalScore;
 
     /** Number of consecutive correct notes that contributed to the streak. */

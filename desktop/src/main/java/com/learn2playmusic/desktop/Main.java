@@ -4,6 +4,8 @@ import com.learn2playmusic.core.model.Note;
 import com.learn2playmusic.core.model.Score;
 import com.learn2playmusic.core.parser.MusicXmlParser;
 import com.learn2playmusic.core.scoring.Difficulty;
+import com.learn2playmusic.core.scoring.ScoreTracker;
+import com.learn2playmusic.core.scoring.ScoringEngine;
 import com.sheetmusic4j.core.model.MusicElement;
 
 import javafx.application.Application;
@@ -326,8 +328,7 @@ public class Main extends Application {
         difficultyBox.setOnAction(e -> {
             Difficulty chosen = difficultyBox.getValue();
             if (pitchListener != null) {
-                pitchListener.setDifficulty(chosen);
-                pitchListener.startPerformance();  // clear old colors + reset index
+                pitchListener.setDifficulty(chosen);  // also resets score + note colors
             }
             statusLabel.setText("Difficulty: "
                     + difficultyBox.getConverter().toString(chosen)
@@ -421,7 +422,7 @@ public class Main extends Application {
                         label("\u00B130ms", "settings-label"),
                         todo("Adjustable"))),
                 label("// TODO: audio tempo detection, live cents meter,\n"
-                        + "//         streak multiplier, duration-based medium", "hint-label"));
+                        + "//         duration-based medium scoring", "hint-label"));
 
         return panel;
     }
@@ -713,16 +714,20 @@ public class Main extends Application {
             pitchListener = new PitchProcessorListener(score);
             pitchListener.setEnabled(!tunerActive);
             pitchListener.setDifficulty(difficultyBox.getValue());
+            scoreLabel.setText(String.format("SCORE: %04.0f / %.0f",
+                    0.0, pitchListener.getMaxScore()));
             pitchListener.setUiCallback(new PitchProcessorListener.UiCallback() {
                 @Override
                 public void onScoreUpdate(double scoreValue, int streak, int maxStreak) {
                     Platform.runLater(() -> {
-                        scoreLabel.setText(String.format("SCORE: %04.0f / 1000", scoreValue));
-                        double multiplier = 1.0 + 0.05 * Math.max(0, streak - 3);
+                        double max = pitchListener == null
+                                ? ScoringEngine.maxScore(difficultyBox.getValue(),
+                                        expectedNotes.size())
+                                : pitchListener.getMaxScore();
+                        scoreLabel.setText(String.format("SCORE: %04.0f / %.0f", scoreValue, max));
+                        double multiplier = ScoreTracker.multiplierFor(streak);
                         streakLabel.setText(String.format("STREAK: %d\u00D7 (\u00D7%.2f) \uD83D\uDD25",
                                 streak, multiplier));
-                        // TODO: apply the streak multiplier in the live scoring path
-                        //       (ScoringEngine only uses it in evaluatePerformance).
                     });
                 }
 

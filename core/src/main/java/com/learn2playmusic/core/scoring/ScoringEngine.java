@@ -1,33 +1,37 @@
 package com.learn2playmusic.core.scoring;
 
 import com.learn2playmusic.core.model.Note;
+import com.learn2playmusic.core.model.Score;
 
-import java.util.Arrays;
 import java.util.List;
 
 /**
  * Core scoring logic for the Learn2PlayMusic game.
- * <p>
- * Scoring rules (as specified by the user):
+ *
+ * <p>Points depend on the length of the piece and the selected difficulty:
+ * a short exercise cannot earn as much as a full-length score. The absolute
+ * caps are 500 (Easy), 750 (Medium) and 1000 (Hard). A cap is only reached by
+ * playing every note well with an unbroken streak — {@link ScoreTracker}
+ * spreads the points across the notes so this cannot happen early.
+ *
+ * <p>Per-note judging windows:
  * <ul>
- *   <li>Maximum raw score is 1000.</li>
- *   <li>Hit every note for the correct time and at the correct time → 1000 points.</li>
- *   <li>Dynamic score based on piece size (the total number of expected notes).</li>
- *   <li>Streak bonus multiplies the base score.</li>
- *   <li>Pitch tolerance: ±50¢ = full points; 0¢–200¢ linearly falls off to 0.</li>
- *   <li>Timing tolerance: ±30 ms = full points; 0–150 ms linearly falls off to 0.</li>
+ *   <li>Easy: pitch within ±50¢; timing ignored.</li>
+ *   <li>Medium: pitch ±50¢ full / ±200¢ max, timing ±250ms full / ±500ms max
+ *       (duration scoring is still a TODO).</li>
+ *   <li>Hard: pitch ±50¢ full / ±200¢ max, timing ±30ms full / ±150ms max.</li>
  * </ul>
  */
 public final class ScoringEngine {
 
     /** Full-credit pitch window in cents (±). */
-    private static final int PITCH_FULL_CREDIT_CENTS = 50; // ±50¢ = full credit
+    private static final int PITCH_FULL_CREDIT_CENTS = 50;
 
     /** Maximum pitch deviation (cents) before score drops to 0. */
     private static final int PITCH_MAX_CENTS = 200;
 
     /** Full-credit timing window in milliseconds (±). */
-    private static final int TIMING_FULL_CREDIT_MS = 30; // ±30 ms = full credit
+    private static final int TIMING_FULL_CREDIT_MS = 30;
 
     /** Maximum timing deviation (ms) before score drops to 0. */
     private static final int TIMING_MAX_MS = 150;
@@ -39,16 +43,27 @@ public final class ScoringEngine {
     private static final int MEDIUM_TIMING_FULL_CREDIT_MS = 250;
     private static final int MEDIUM_TIMING_MAX_MS = 500;
 
-    /** How many points are awarded for a note that passes both pitch and timing windows. */
-    private static final double POINTS_PER_CORRECT_NOTE = 1000.0;
+    /**
+     * Piece length (in notes) treated as a full-length score. Shorter pieces
+     * get a proportionally lower maximum score.
+     */
+    public static final int REFERENCE_NOTE_COUNT = 100;
 
-    /** Streak multiplier factor per consecutive correct note (×1.05). */
-    private static final double STREAK_MULTIPLIER = 1.05;
-
-    /** Minimum streak length to start seeing a bonus (e.g., first 3 notes). */
+    /** Minimum streak length before the "had a streak" flag is set. */
     private static final int STREAK_START_LENGTH = 3;
 
     private ScoringEngine() { }
+
+    /** Highest attainable score for a piece of this length on this difficulty. */
+    public static double maxScore(Difficulty difficulty, int noteCount) {
+        double cap = switch (difficulty) {
+            case EASY -> 500.0;
+            case MEDIUM -> 750.0;
+            case HARD -> 1000.0;
+        };
+        if (noteCount <= 0) return 0.0;
+        return cap * Math.min(1.0, noteCount / (double) REFERENCE_NOTE_COUNT);
+    }
 
     /** Evaluate a single note using the strict (hard) rules. */
     public static ScoredNote evaluate(Note expected, int detectedMs, int detectedMidiNote,
@@ -79,9 +94,10 @@ public final class ScoringEngine {
     private static ScoredNote evaluateEasy(Note expected, int detectedMs, int detectedMidiNote,
                                            int pitchCentsDeviation) {
         boolean pitchCorrect = Math.abs(pitchCentsDeviation) <= EASY_PITCH_CENTS;
+        double quality = pitchCorrect ? 1.0 : 0.0;
         return new ScoredNote(expected, detectedMs, detectedMidiNote,
                 pitchCentsDeviation, 0,
-                pitchCorrect, true, pitchCorrect, pitchCorrect);
+                pitchCorrect, true, pitchCorrect, pitchCorrect, quality);
     }
 
     /**
@@ -90,31 +106,33 @@ public final class ScoringEngine {
      */
     private static ScoredNote evaluateMedium(Note expected, int detectedMs, int detectedMidiNote,
                                              int pitchCentsDeviation, int timingMsDeviation) {
-        double pitchScore = credit(pitchCentsDeviation,
+        double pitchCredit = credit(pitchCentsDeviation,
                 PITCH_FULL_CREDIT_CENTS, PITCH_MAX_CENTS);
-        double timingScore = credit(timingMsDeviation,
+        double timingCredit = credit(timingMsDeviation,
                 MEDIUM_TIMING_FULL_CREDIT_MS, MEDIUM_TIMING_MAX_MS);
-        boolean pitchCorrect = pitchScore > 0;
-        boolean timingCorrect = timingScore > 0;
-        boolean correct = pitchCorrect && timingCorrect;
+        double quality = pitchCredit * timingCredit;
+        boolean pitchCorrect = pitchCredit > 0;
+        boolean timingCorrect = timingCredit > 0;
+        boolean correct = quality > 0;
         return new ScoredNote(expected, detectedMs, detectedMidiNote,
                 pitchCentsDeviation, timingMsDeviation,
-                correct, timingCorrect, pitchCorrect, correct);
+                correct, timingCorrect, pitchCorrect, correct, quality);
     }
 
     /** Hard ("real"): right note at the right time, using the tight windows. */
     private static ScoredNote evaluateStrict(Note expected, int detectedMs, int detectedMidiNote,
                                              int pitchCentsDeviation, int timingMsDeviation) {
-        double pitchScore = credit(pitchCentsDeviation,
+        double pitchCredit = credit(pitchCentsDeviation,
                 PITCH_FULL_CREDIT_CENTS, PITCH_MAX_CENTS);
-        double timingScore = credit(timingMsDeviation,
+        double timingCredit = credit(timingMsDeviation,
                 TIMING_FULL_CREDIT_MS, TIMING_MAX_MS);
-        boolean pitchCorrect = pitchScore > 0;
-        boolean timingCorrect = timingScore > 0;
-        boolean correct = pitchCorrect && timingCorrect;
+        double quality = pitchCredit * timingCredit;
+        boolean pitchCorrect = pitchCredit > 0;
+        boolean timingCorrect = timingCredit > 0;
+        boolean correct = quality > 0;
         return new ScoredNote(expected, detectedMs, detectedMidiNote,
                 pitchCentsDeviation, timingMsDeviation,
-                correct, timingCorrect, pitchCorrect, correct);
+                correct, timingCorrect, pitchCorrect, correct, quality);
     }
 
     /** Linear credit: full inside the full-credit window, 0 at max, clamped. */
@@ -125,34 +143,30 @@ public final class ScoringEngine {
         return 1.0 - (double) (abs - fullCredit) / (max - fullCredit);
     }
 
+    /** Evaluate a full performance using the hard rules. */
+    public static ScoreResult evaluatePerformance(Score score, int[][] detectedNotes) {
+        return evaluatePerformance(score, detectedNotes, Difficulty.HARD);
+    }
+
     /**
      * Evaluate a full performance against a sequence of detected notes.
-     * <p>
-     * The caller must feed the detected notes in chronological order
-     * (matching the expected {@link Note} order). Unknown or missed notes
-     * are passed with detectedMs=-1 and detectedMidiNote=-1.
      *
-     * @param score the parsed {@link Score} containing expected notes and tempo.
-     * @param detectedNotes an array of {detectedMs, detectedMidiNote} pairs,
-     *   parallel to expectedNotes. Use -1 for a missed note.
-     * @return the {@link ScoreResult} containing baseScore, finalScore, streak info.
+     * @param score the parsed score containing expected notes and tempo.
+     * @param detectedNotes parallel {detectedMs, detectedMidiNote} pairs;
+     *   use -1 for a missed note.
      */
-    public static ScoreResult evaluatePerformance(
-            com.learn2playmusic.core.model.Score score,
-            int[][] detectedNotes) {
+    public static ScoreResult evaluatePerformance(Score score, int[][] detectedNotes,
+                                                  Difficulty difficulty) {
         List<Note> expectedNotes = score.getNotes();
         int noteCount = expectedNotes.size();
 
-        // If no detection data is supplied, assume all notes are missed.
         if (detectedNotes == null || detectedNotes.length == 0) {
             detectedNotes = new int[noteCount][2];
             for (int i = 0; i < noteCount; i++) {
-                detectedNotes[i][0] = -1; // no detection timestamp
-                detectedNotes[i][1] = -1; // no MIDI note
+                detectedNotes[i][0] = -1;
+                detectedNotes[i][1] = -1;
             }
         }
-
-        // Ensure we have the right number of detections
         if (detectedNotes.length != noteCount) {
             throw new IllegalArgumentException(
                     "detectedNotes length (" + detectedNotes.length
@@ -160,12 +174,7 @@ public final class ScoringEngine {
         }
 
         ScoredNote[] results = new ScoredNote[noteCount];
-        int streakLength = 0;
-        int maxStreak = 0;
-        boolean hadStreak = false;
-
-        double totalBaseScore = 0.0;
-
+        ScoreTracker tracker = new ScoreTracker(noteCount, difficulty);
         double tempoBpm = score.getTempoBpm();
         int divisions = score.getDivisions();
 
@@ -174,73 +183,30 @@ public final class ScoringEngine {
             int detectedMidiNote = detectedNotes[i][1];
             Note expected = expectedNotes.get(i);
 
-            int pitchCentsDeviation = 0;
-            int timingMsDeviation = 0;
-
+            int pitchCentsDeviation;
+            int timingMsDeviation;
             if (detectedMs >= 0) {
-                // Compute expected start time in ms for this note.
-                // MusicXML divisions = ticks per quarter note.
-                // 1 quarter note = 60_000 ms / tempo (beats per minute).
                 double msPerQuarter = 60_000.0 / tempoBpm;
                 double expectedStartMs = expected.startTick * (msPerQuarter / divisions);
                 timingMsDeviation = detectedMs - (int) Math.round(expectedStartMs);
             } else {
-                // Missed note — use a deviation far outside the window so it fails.
                 timingMsDeviation = Integer.MAX_VALUE / 2;
             }
 
-            // Pitch deviation: compute cents between expected and detected MIDI notes.
-            // If either note is a rest (midiNote == -1) we treat it as 0 deviation.
             if (expected.midiNote >= 0 && detectedMidiNote >= 0) {
-                int midiDiff = detectedMidiNote - expected.midiNote;
-                // cents = 1200 * log2(2^(diff/12)) = diff * 100
-                pitchCentsDeviation = midiDiff * 100;
+                pitchCentsDeviation = (detectedMidiNote - expected.midiNote) * 100;
             } else {
-                // Missed note or rest — use a deviation far outside the window so it fails.
                 pitchCentsDeviation = Integer.MAX_VALUE / 2;
             }
 
-            // Evaluate the note
             ScoredNote scored = evaluate(expected, detectedMs, detectedMidiNote,
-                    pitchCentsDeviation, timingMsDeviation);
+                    pitchCentsDeviation, timingMsDeviation, difficulty);
             results[i] = scored;
-
-            // Streak logic
-            if (scored.streakContinuing) {
-                streakLength++;
-                if (streakLength >= STREAK_START_LENGTH) {
-                    hadStreak = true;
-                }
-            } else {
-                if (streakLength > maxStreak) {
-                    maxStreak = streakLength;
-                }
-                streakLength = 0;
-            }
-
-            // Add per-note base score
-            if (scored.wasCorrect) {
-                totalBaseScore += POINTS_PER_CORRECT_NOTE / noteCount;
-            }
+            tracker.add(scored);
         }
 
-        // Update maxStreak with any streak that ended at the end of the loop.
-        if (streakLength > maxStreak) {
-            maxStreak = streakLength;
-        }
-
-        // Compute streak multiplier
-        double multiplier = 1.0;
-        if (hadStreak) {
-            // Bonus applies after the first STREAK_START_LENGTH notes.
-            int bonusNotes = Math.max(0, streakLength - STREAK_START_LENGTH + 1);
-            multiplier = Math.pow(STREAK_MULTIPLIER, bonusNotes);
-        }
-
-        double finalScore = totalBaseScore * multiplier;
-        // Final score is capped at 1000 (perfect score) at all times.
-        if (finalScore > 1000) finalScore = 1000;
-
-        return new ScoreResult(totalBaseScore, 1000.0, finalScore, maxStreak, hadStreak, results);
+        return new ScoreResult(tracker.getBaseScore(), tracker.getMaxScore(),
+                tracker.getScore(), tracker.getMaxStreak(),
+                tracker.getMaxStreak() >= STREAK_START_LENGTH, results);
     }
 }

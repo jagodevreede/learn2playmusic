@@ -4,6 +4,7 @@ import com.learn2playmusic.core.model.Measure;
 import com.learn2playmusic.core.model.Note;
 import com.learn2playmusic.core.model.Score;
 import com.learn2playmusic.core.scoring.ScoreResult;
+import com.learn2playmusic.core.scoring.Difficulty;
 import com.learn2playmusic.core.scoring.ScoringEngine;
 
 import org.junit.jupiter.api.Test;
@@ -33,7 +34,7 @@ public class ScoreEvaluationTest {
 
         ScoreResult result = ScoringEngine.evaluatePerformance(score, detectedNotes);
         System.out.println(result);
-        assertEquals(1000.0, result.finalScore, 0.01);
+        assertEquals(ScoringEngine.maxScore(Difficulty.HARD, 2), result.finalScore, 0.01);
         assertEquals(2, result.streakLength);
         assertFalse(result.hadStreak);
     }
@@ -72,6 +73,7 @@ public class ScoreEvaluationTest {
 
         ScoreResult result = ScoringEngine.evaluatePerformance(score, detectedNotes);
         System.out.println(result);
-        assertEquals(500.0, result.finalScore, 0.01);
+        assertEquals(ScoringEngine.maxScore(Difficulty.HARD, 2) / 2.05,
+                result.finalScore, 0.01);
     }
 }

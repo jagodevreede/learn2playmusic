@@ -10,6 +10,7 @@ import com.learn2playmusic.core.model.Note;
 import com.learn2playmusic.core.model.Score;
 import com.learn2playmusic.core.parser.MusicXmlParser;
 import com.learn2playmusic.core.scoring.ScoreResult;
+import com.learn2playmusic.core.scoring.Difficulty;
 import com.learn2playmusic.core.scoring.ScoringEngine;
 
 import java.io.File;
@@ -139,12 +140,18 @@ public final class FilePitchDetector {
         return out;
     }
 
-    /** Detect pitch on an audio file and score it against a parsed score. */
+    /** Detect pitch on an audio file and score it using the hard rules. */
     public static ScoreResult scoreAudio(File audioFile, Score score)
+            throws IOException, javax.sound.sampled.UnsupportedAudioFileException {
+        return scoreAudio(audioFile, score, Difficulty.HARD);
+    }
+
+    /** Detect pitch on an audio file and score it with the selected difficulty. */
+    public static ScoreResult scoreAudio(File audioFile, Score score, Difficulty difficulty)
             throws IOException, javax.sound.sampled.UnsupportedAudioFileException {
         List<Detection> detections = detect(audioFile);
         int[][] aligned = alignToScore(detections, score);
-        return ScoringEngine.evaluatePerformance(score, aligned);
+        return ScoringEngine.evaluatePerformance(score, aligned, difficulty);
     }
 
     /** CLI: {@code FilePitchDetector <audio.mp3|wav> <score.mxl|xml>} */
