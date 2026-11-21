@@ -63,6 +63,7 @@ public class ScheduledPlayback {
         playbackHighlights.clear();
         sheetMusicView.clearAllHighlights();
         sheetMusicView.setCursorQuarters(0);
+        sheetMusicView.scrollToQuarters(0);  // start at the top of the score
     }
 
     /** Stop stepping and clear the play-through highlights/cursor. */
@@ -70,6 +71,7 @@ public class ScheduledPlayback {
         this.running = false;
         clearPlaybackHighlights();
         sheetMusicView.setCursorQuarters(0);
+        sheetMusicView.scrollToQuarters(0);  // return to the top
     }
 
     private void clearPlaybackHighlights() {
@@ -157,6 +159,9 @@ public class ScheduledPlayback {
         }
         if (maxEndQuarters > 0) {
             sheetMusicView.setCursorQuarters(maxEndQuarters);
+            // Keep the played passage in view when the engraved sheet is taller
+            // than the viewport (no-op when everything already fits).
+            sheetMusicView.scrollToQuarters(maxEndQuarters);
         }
 
         if (!notesThisBeat.isEmpty()) {
