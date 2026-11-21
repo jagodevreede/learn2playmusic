@@ -8,35 +8,50 @@ import be.tarsos.dsp.pitch.PitchDetectionHandler;
 import be.tarsos.dsp.pitch.PitchDetectionResult;
 
 import javax.sound.sampled.LineUnavailableException;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Captures microphone audio and detects pitch for saxophone.
  * <p>
  * This class uses TarsosDSP for low-latency audio capture and pitch detection.
- * It provides a callback mechanism for when a note is detected.
+ * It provides a callback mechanism for when a note is detected, and emits a
+ * silence event after a short run of unpitched frames so listeners can reset
+ * their note/silence state.
  */
 public class MicInput {
 
+    /** Consecutive unpitched frames before {@link PitchListener#onSilence()} fires. */
+    private static final int SILENCE_FRAMES = 5;
+
     private AudioDispatcher dispatcher;
     private PitchProcessor pitchProcessor;
-    private final List<PitchListener> listeners = new ArrayList<>();
+    private final List<PitchListener> listeners = new CopyOnWriteArrayList<>();
     private final AtomicBoolean running = new AtomicBoolean(false);
+
+    private volatile int unpitchedFrames = 0;
+    private volatile boolean silenceNotified = true;
 
     /** Callback interface for when pitch is detected */
     public interface PitchListener {
-        /** Called when a note is detected */
-        void onPitchDetected(double frequencyHz, double confidence, long timestampMs);
+        /**
+         * Called when a note is detected.
+         *
+         * @param timestampNs monotonic timestamp from {@link System#nanoTime()},
+         *                    directly comparable with {@link PlaybackClock}
+         */
+        void onPitchDetected(double frequencyHz, double confidence, long timestampNs);
 
-        /** Called when audio is silent for a period */
+        /** Called when audio is silent for a period (no pitched frames). */
         void onSilence();
     }
 
     /** Start microphone capture */
     public void start() {
         if (running.get()) return;
+        unpitchedFrames = 0;
+        silenceNotified = true;
 
         try {
             // Create dispatcher with default microphone
@@ -47,16 +62,22 @@ public class MicInput {
                     44100, 1024, new PitchDetectionHandler() {
                 @Override
                 public void handlePitch(PitchDetectionResult pitchDetectionResult, AudioEvent audioEvent) {
-                    double frequency = (double) pitchDetectionResult.getPitch();
-                    double confidence = (double) pitchDetectionResult.getProbability();
-                    long timestamp = System.currentTimeMillis();
+                    float pitch = pitchDetectionResult.getPitch();
+                    boolean pitched = pitchDetectionResult.isPitched() && pitch > 0;
 
-                    // TODO: expose audio RMS / level to the UI so the HUD meter
-                    //       can show a real signal instead of a static one.
-
-                    // Notify all listeners
-                    for (PitchListener listener : listeners) {
-                        listener.onPitchDetected(frequency, confidence, timestamp);
+                    if (pitched) {
+                        unpitchedFrames = 0;
+                        silenceNotified = false;
+                        long timestampNs = System.nanoTime();
+                        for (PitchListener listener : listeners) {
+                            listener.onPitchDetected(pitch,
+                                    pitchDetectionResult.getProbability(), timestampNs);
+                        }
+                    } else if (++unpitchedFrames >= SILENCE_FRAMES && !silenceNotified) {
+                        silenceNotified = true;
+                        for (PitchListener listener : listeners) {
+                            listener.onSilence();
+                        }
                     }
                 }
             });

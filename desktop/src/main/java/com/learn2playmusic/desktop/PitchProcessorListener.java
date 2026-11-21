@@ -12,12 +12,13 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Listener that converts mic pitch detections into scored notes and reports a
- * running score/streak to the UI.
+ * Listener that turns mic pitch detections into scored notes.
  * <p>
- * Each detected pitch is matched against the next expected {@link Note}. The
- * timing deviation is measured relative to the performance start (set via
- * {@link #startPerformance()}, typically when the metronome starts).
+ * Only genuine note onsets are judged: a held note produces one result, and a
+ * silence (via {@link MicInput#stop()} / {@link #onSilence()}) is required before
+ * the same pitch can trigger again. Rests are skipped — they demand silence and
+ * are not judged. All timing comes from the shared {@link PlaybackClock}, so the
+ * count-in and manual tempo apply here as well as to the visual play-through.
  */
 public class PitchProcessorListener implements MicInput.PitchListener {
 
@@ -35,15 +36,21 @@ public class PitchProcessorListener implements MicInput.PitchListener {
     /** Minimum probability to accept a pitch reading (0..1). */
     private static final double MIN_PROBABILITY = 0.70;
 
-    /** Minimum gap between accepted note onsets (ms) — avoids re-triggering on a held note. */
-    private static final long MIN_ONSET_GAP_MS = 90;
+    /** Minimum gap between accepted note onsets (ns) — avoids re-triggering on a held note. */
+    private static final long MIN_ONSET_GAP_NS = 90_000_000L;
 
-    private final Score score;
+    /** A change of at least this many cents counts as a new note even without silence. */
+    private static final double PITCH_CHANGE_CENTS = 60.0;
+
     private final List<Note> expectedNotes = new ArrayList<>();
+    private final int divisions;
     private final AtomicInteger noteIndex = new AtomicInteger(0);
 
-    private volatile long performanceStartMs = 0;
-    private volatile long lastAcceptedMs = 0;
+    private volatile PlaybackClock clock;
+    private volatile long lastAcceptedNs = 0;
+    private volatile boolean hasAccepted = false;
+    private volatile double lastFrequencyHz = 0;
+    private volatile boolean noteActive = false;
     private volatile int acceptedCount = 0;
 
     private volatile ScoreTracker tracker;
@@ -54,9 +61,12 @@ public class PitchProcessorListener implements MicInput.PitchListener {
     private volatile Difficulty difficulty = Difficulty.EASY;
 
     public PitchProcessorListener(Score score) {
-        this.score = score;
+        this.divisions = score.getDivisions();
         for (Note note : score.getNotes()) {
-            expectedNotes.add(note);
+            // Rests require silence; they are advanced past, never judged.
+            if (!note.isRest) {
+                expectedNotes.add(note);
+            }
         }
         startPerformance();
     }
@@ -65,9 +75,17 @@ public class PitchProcessorListener implements MicInput.PitchListener {
         this.uiCallback = cb;
     }
 
+    /** Use the metronome's clock as the single timing reference for this run. */
+    public void attachClock(PlaybackClock clock) {
+        this.clock = clock;
+    }
+
     /** Enable/disable scoring (used when switching to the tuner screen). */
     public void setEnabled(boolean enabled) {
         this.enabled = enabled;
+        if (!enabled) {
+            noteActive = false;
+        }
     }
 
     /** Choose how strictly a performance is judged (also resets the score). */
@@ -76,10 +94,12 @@ public class PitchProcessorListener implements MicInput.PitchListener {
         startPerformance();
     }
 
-    /** Reset the clock to "now" so timing deviations are relative to the performance start. */
+    /** Reset the judgement state for a new performance. */
     public void startPerformance() {
-        this.performanceStartMs = System.currentTimeMillis();
-        this.lastAcceptedMs = 0;
+        this.lastAcceptedNs = 0;
+        this.hasAccepted = false;
+        this.lastFrequencyHz = 0;
+        this.noteActive = false;
         this.acceptedCount = 0;
         this.noteIndex.set(0);
         this.tracker = new ScoreTracker(expectedNotes.size(), difficulty);
@@ -90,51 +110,69 @@ public class PitchProcessorListener implements MicInput.PitchListener {
     }
 
     @Override
-    public void onPitchDetected(double frequencyHz, double confidence, long timestampMs) {
+    public void onPitchDetected(double frequencyHz, double confidence, long timestampNs) {
         if (!enabled) return;
-        // Ignore unpitched / low-confidence frames (e.g. breath noise, silence).
+
+        // Ignore unpitched / low-confidence frames (breath noise, silence).
+        // Treat them as a release so the same note can be played again.
         if (!isPitched(confidence) || frequencyHz <= 0) {
-            return;
-        }
-        // Onset debounce: don't re-fire on the same held note.
-        if (lastAcceptedMs != 0 && (timestampMs - lastAcceptedMs) < MIN_ONSET_GAP_MS) {
+            noteActive = false;
             return;
         }
 
-        int midiNote = noteFromFrequency(frequencyHz);
+        // Onset detection: either the player released between notes, or the
+        // pitch moved far enough to be a new note (slurred/legato passage).
+        boolean newOnset = !noteActive;
+        if (!newOnset && lastFrequencyHz > 0) {
+            double cents = 1200.0 * Math.log(frequencyHz / lastFrequencyHz) / Math.log(2.0);
+            newOnset = Math.abs(cents) >= PITCH_CHANGE_CENTS;
+        }
+        if (!newOnset) return;
 
-        int idx = noteIndex.getAndIncrement();
+        // Debounce every accepted onset, correct or not — otherwise holding a
+        // wrong note would burn through the whole score in milliseconds.
+        if (hasAccepted && (timestampNs - lastAcceptedNs) < MIN_ONSET_GAP_NS) {
+            return;
+        }
+
+        int idx = noteIndex.get();
         if (idx >= expectedNotes.size()) {
             return;
         }
 
         Note expected = expectedNotes.get(idx);
+        int midiNote = noteFromFrequency(frequencyHz);
         int expectedMidi = expected.midiNote;
 
-        // Timing deviation relative to performance start.
-        int timingMsDeviation = 0;
-        if (performanceStartMs > 0 && expected.startTick > 0) {
-            double msPerQuarter = 60000.0 / score.getTempoBpm();
-            double expectedStartMs = expected.startTick * (msPerQuarter / score.getDivisions());
-            long relativeMs = timestampMs - performanceStartMs;
-            timingMsDeviation = (int) Math.round(relativeMs - expectedStartMs);
-        }
+        // Timing comes from the shared clock (includes count-in + manual tempo).
+        PlaybackClock activeClock = clock;
+        int timingMsDeviation = activeClock != null
+                ? activeClock.deviationMs(timestampNs, expected.startTick, divisions)
+                : Integer.MAX_VALUE;
+        int detectedMs = activeClock != null ? (int) activeClock.elapsedMs(timestampNs) : 0;
 
-        // Pitch deviation in cents (100 cents = 1 semitone = 1 MIDI step).
-        int pitchCentsDeviation = 0;
-        if (expectedMidi >= 0 && midiNote >= 0) {
+        // Fine-grained intonation relative to the expected sounding frequency,
+        // instead of a semitone-quantised cents value.
+        int pitchCentsDeviation;
+        if (expected.frequency > 0) {
+            pitchCentsDeviation = (int) Math.round(
+                    1200.0 * Math.log(frequencyHz / expected.frequency) / Math.log(2.0));
+        } else if (expectedMidi >= 0 && midiNote >= 0) {
             pitchCentsDeviation = (midiNote - expectedMidi) * 100;
+        } else {
+            pitchCentsDeviation = Integer.MAX_VALUE;
         }
 
-        ScoredNote scored = ScoringEngine.evaluate(expected,
-                (int) Math.min(Integer.MAX_VALUE, timestampMs - performanceStartMs),
-                midiNote, pitchCentsDeviation, timingMsDeviation, difficulty);
+        ScoredNote scored = ScoringEngine.evaluate(expected, detectedMs, midiNote,
+                pitchCentsDeviation, timingMsDeviation, difficulty);
 
         tracker.add(scored);
-        if (scored.wasCorrect) {
-            acceptedCount++;
-            lastAcceptedMs = timestampMs;
-        }
+        acceptedCount++;
+        lastAcceptedNs = timestampNs;
+        hasAccepted = true;
+        lastFrequencyHz = frequencyHz;
+        noteActive = true;
+        noteIndex.incrementAndGet();
 
         if (uiCallback != null) {
             uiCallback.onNoteResult(idx, scored.wasCorrect);
@@ -187,8 +225,9 @@ public class PitchProcessorListener implements MicInput.PitchListener {
 
     @Override
     public void onSilence() {
-        // Silence is expected between notes; reset the debounce so the next
-        // note onset is accepted immediately.
-        lastAcceptedMs = 0;
+        // A real release: the next onset can be accepted immediately, even if
+        // two fast consecutive notes are closer than the debounce window.
+        noteActive = false;
+        hasAccepted = false;
     }
 }

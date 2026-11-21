@@ -116,7 +116,7 @@ public class TunerView extends VBox implements MicInput.PitchListener {
     }
 
     @Override
-    public void onPitchDetected(double frequencyHz, double confidence, long timestampMs) {
+    public void onPitchDetected(double frequencyHz, double confidence, long timestampNs) {
         if (!active || frequencyHz <= 0 || confidence < MIN_CONFIDENCE) {
             return;
         }

@@ -35,12 +35,16 @@ public class Metronome {
 
     private final double bpm;
     private volatile Sound sound;
-    private byte[] normalBuffer;  // standard beat
-    private byte[] accentBuffer;  // downbeat (beat 1 of each measure)
+    private volatile byte[] normalBuffer;  // standard beat
+    private volatile byte[] accentBuffer;  // downbeat (beat 1 of each measure)
+    private volatile byte[] kickBuffer;     // count-in beats, never silent
+    private volatile byte[] kickAccentBuffer;
+    private final int countInBeats;
+    private final PlaybackClock clock;
     private SourceDataLine line;
     private ScheduledExecutorService scheduler;
     private final AtomicInteger beatCount = new AtomicInteger(0);
-    private boolean running = false;
+    private volatile boolean running = false;
     private BeatListener beatListener;
 
     /** Callback fired on every metronome beat. */
@@ -49,14 +53,28 @@ public class Metronome {
     }
 
     public Metronome(double bpm, Sound sound) {
-        this.bpm = bpm;
-        this.sound = sound;
-        this.normalBuffer = buildBuffer(sound, CLICK_DURATION_MS, false);
-        this.accentBuffer = buildBuffer(sound, Math.max(CLICK_DURATION_MS + 40, KICK_DURATION_MS), true);
+        this(bpm, sound, 0, null);
     }
 
     public Metronome(double bpm) {
         this(bpm, Sound.CLICK);
+    }
+
+    /**
+     * @param countInBeats number of leading beats played as a kick (audible even
+     *                     when the selected sound is NONE)
+     * @param clock        shared timing reference stamped on beat 1, or null
+     */
+    public Metronome(double bpm, Sound sound, int countInBeats, PlaybackClock clock) {
+        this.bpm = bpm;
+        this.sound = sound;
+        this.countInBeats = Math.max(0, countInBeats);
+        this.clock = clock;
+        this.normalBuffer = buildBuffer(sound, CLICK_DURATION_MS, false);
+        this.accentBuffer = buildBuffer(sound, Math.max(CLICK_DURATION_MS + 40, KICK_DURATION_MS), true);
+        this.kickBuffer = buildBuffer(Sound.KICK, CLICK_DURATION_MS, false);
+        this.kickAccentBuffer = buildBuffer(Sound.KICK,
+                Math.max(CLICK_DURATION_MS + 40, KICK_DURATION_MS), true);
     }
 
     /** Build a PCM mono 16-bit buffer for the given sound variant. */
@@ -139,10 +157,17 @@ public class Metronome {
             this.line = l;
 
             long periodMs = Math.round(60000.0 / bpm);
+            if (clock != null) {
+                clock.setBeatPeriodMs(periodMs);
+            }
             scheduler = Executors.newSingleThreadScheduledExecutor();
             scheduler.scheduleAtFixedRate(() -> {
                 if (running) {
                     int beat = beatCount.incrementAndGet();
+                    long nowNs = System.nanoTime();
+                    if (clock != null && beat == 1) {
+                        clock.markBeatOne(nowNs);
+                    }
                     writeClick(beat);
                     if (beatListener != null) {
                         beatListener.onBeat(beat);
@@ -158,7 +183,13 @@ public class Metronome {
 
     private void writeClick(int beatNumber) {
         if (!running || line == null) return;
-        byte[] buffer = (beatNumber % 4 == 1) ? accentBuffer : normalBuffer;
+        byte[] buffer;
+        if (beatNumber <= countInBeats) {
+            // Count-in is always audible, even when NONE is selected.
+            buffer = (beatNumber % 4 == 1) ? kickAccentBuffer : kickBuffer;
+        } else {
+            buffer = (beatNumber % 4 == 1) ? accentBuffer : normalBuffer;
+        }
         line.write(buffer, 0, buffer.length);
     }
 

@@ -79,6 +79,16 @@ public class ScheduledPlayback {
         playbackHighlights.clear();
     }
 
+    /**
+     * Give up ownership of a marker so a scored green/red color can take over
+     * without being cleared on the next beat.
+     */
+    public void releaseHighlight(MusicElement element) {
+        if (element != null && playbackHighlights.remove(element)) {
+            sheetMusicView.clearHighlight(element);
+        }
+    }
+
     /** Called by the metronome on every beat. Handles count-down then note stepping. */
     public void onBeat(int beatNumber) {
         if (!running) return;
@@ -96,7 +106,9 @@ public class ScheduledPlayback {
         }
 
         // ---- Stepping phase ---------------------------------------------
-        // Beat p covers ticks [((p-1)*divisions), p*divisions)
+        // Beat p covers ticks [((p-1)*divisions), p*divisions). Beat 1 of the
+        // stepping phase is the metronome beat right after the count-in.
+        playbackBeat++;
         int beatStartTick = (playbackBeat - 1) * divisions;
         int beatEndTick = playbackBeat * divisions;
 

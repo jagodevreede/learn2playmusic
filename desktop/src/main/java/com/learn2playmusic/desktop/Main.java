@@ -61,7 +61,10 @@ public class Main extends Application {
     /** Engraved elements corresponding to expectedNotes, for green/red feedback. */
     private List<MusicElement> noteElements = new ArrayList<>();
     private int divisions = 4;
+    private double scoreTempoBpm = 60.0;
     private double tempoBpm = 60.0;
+    /** Single timing reference shared by the metronome, play-through and scorer. */
+    private final PlaybackClock clock = new PlaybackClock();
     private boolean playing = false;
     private double lastViewportWidth = 0;
     private Metronome metronome;
@@ -263,21 +266,20 @@ public class Main extends Application {
         tempoBox.setValue(AUTO_TEMPO);
         tempoBox.setOnAction(e -> {
             if (AUTO_TEMPO.equals(tempoBox.getValue())) {
-                updateTempoLabel();  // back to the score's own tempo
-                return;
-            }
-            try {
-                tempoBpm = Double.parseDouble(tempoBox.getValue());
-                updateTempoLabel();
-                if (metronome != null) {
-                    boolean wasRunning = metronome.isRunning();
-                    if (wasRunning) stopMetronome();
-                    metronome = new Metronome(tempoBpm, soundBox.getValue());
-                    metronome.setBeatListener(this::onBeat);
-                    if (wasRunning) startMetronome();
+                tempoBpm = scoreTempoBpm;  // back to the score's own tempo
+            } else {
+                try {
+                    tempoBpm = Double.parseDouble(tempoBox.getValue());
+                } catch (NumberFormatException ignored) {
+                    return;  // ChoiceBox values are known-good numbers.
                 }
-            } catch (NumberFormatException ignored) {
-                // ChoiceBox values are known-good numbers.
+            }
+            updateTempoLabel();
+            // A running metronome must restart so beat 1 and the shared clock
+            // move to the new tempo. During a play-through the control is disabled.
+            if (metronome != null && metronome.isRunning() && !playing) {
+                stopMetronome();
+                startMetronome();
             }
         });
 
@@ -366,7 +368,7 @@ public class Main extends Application {
         metroStopBtn.setDisable(true);
         metroStopBtn.setOnAction(e -> stopMetronome());
 
-        playBtn = new Button("\u25B6 Play Through ]");
+        playBtn = new Button("[ \u25B6 Play Through ]");
         playBtn.getStyleClass().add("primary-button");
         playBtn.setDisable(true);
         playBtn.setOnAction(e -> startPlayThrough());
@@ -608,6 +610,9 @@ public class Main extends Application {
 
     /** Switch between the score-practice screen and the microphone tuner. */
     private void switchScreen() {
+        if (!tunerActive && playing) {
+            stopPlayThrough();  // don't leave an exercise running in the background
+        }
         tunerActive = !tunerActive;
         setNodeVisible(practiceCenter, !tunerActive);
         setNodeVisible(practiceFooter, !tunerActive);
@@ -681,6 +686,9 @@ public class Main extends Application {
     }
 
     private void loadFileFrom(File selectedFile) {
+        if (playing) {
+            stopPlayThrough();
+        }
         try {
             Path path = selectedFile.toPath();
 
@@ -689,7 +697,8 @@ public class Main extends Application {
             this.expectedNotes.clear();
             this.expectedNotes.addAll(score.getNotes());
             this.divisions = score.getDivisions();
-            this.tempoBpm = score.getTempoBpm();
+            this.scoreTempoBpm = score.getTempoBpm();
+            this.tempoBpm = scoreTempoBpm;
             tempoBox.setValue(AUTO_TEMPO);
             updateTempoLabel();
 
@@ -705,13 +714,19 @@ public class Main extends Application {
             // 2) Render the sheet music (page color stays white).
             sheetMusicView.clearAllHighlights();
             sheetMusicView.load(path, title, score.getTempoBpm());
-            noteElements = sheetMusicView.mapNotesToElements(expectedNotes, divisions);
+            // Feedback indices come from the scorer's pitched-only note list.
+            List<Note> pitchedNotes = new ArrayList<>();
+            for (Note note : expectedNotes) {
+                if (!note.isRest) pitchedNotes.add(note);
+            }
+            noteElements = sheetMusicView.mapNotesToElements(pitchedNotes, divisions);
 
             // Prepare mic pitch detection for this score (the tuner keeps listening).
             if (pitchListener != null) {
                 micInput.removeListener(pitchListener);
             }
             pitchListener = new PitchProcessorListener(score);
+            pitchListener.attachClock(clock);
             pitchListener.setEnabled(!tunerActive);
             pitchListener.setDifficulty(difficultyBox.getValue());
             scoreLabel.setText(String.format("SCORE: %04.0f / %.0f",
@@ -722,7 +737,7 @@ public class Main extends Application {
                     Platform.runLater(() -> {
                         double max = pitchListener == null
                                 ? ScoringEngine.maxScore(difficultyBox.getValue(),
-                                        expectedNotes.size())
+                                        pitchedNoteCount())
                                 : pitchListener.getMaxScore();
                         scoreLabel.setText(String.format("SCORE: %04.0f / %.0f", scoreValue, max));
                         double multiplier = ScoreTracker.multiplierFor(streak);
@@ -737,6 +752,9 @@ public class Main extends Application {
                         if (noteIndex < 0 || noteIndex >= noteElements.size()) return;
                         MusicElement element = noteElements.get(noteIndex);
                         if (element == null) return;
+                        if (scheduledPlayback != null) {
+                            scheduledPlayback.releaseHighlight(element);
+                        }
                         sheetMusicView.highlight(element, correct
                                 ? Color.web("#2bbf73")   // green = right note
                                 : Color.web("#ef6b6b"));  // red = wrong note
@@ -792,18 +810,40 @@ public class Main extends Application {
         statusLabel.setText("Mic stopped");
     }
 
-    private void startMetronome() {
-        if (metronome != null) return;
-        metronome = new Metronome(tempoBpm, soundBox.getValue());
+    private int pitchedNoteCount() {
+        int count = 0;
+        for (Note note : expectedNotes) {
+            if (!note.isRest) count++;
+        }
+        return count;
+    }
+
+    /**
+     * Start a metronome whose beat 1 is also the origin of the shared clock.
+     * Every consumer (click, count-in, cursor, scoring) therefore starts from
+     * the exact same instant and tempo.
+     */
+    private void startMetronomeWithCountIn(int countInBeats) {
+        clock.configure(tempoBpm, countInBeats);
+        metronome = new Metronome(tempoBpm, soundBox.getValue(), countInBeats, clock);
         metronome.setBeatListener(this::onBeat);
         if (pitchListener != null) pitchListener.startPerformance();
         metronome.start();
+    }
+
+    private void startMetronome() {
+        if (metronome != null) return;
+        startMetronomeWithCountIn(0);
         metroStartBtn.setDisable(true);
         metroStopBtn.setDisable(false);
         statusLabel.setText("Metronome started at " + tempoBpm + " bpm (" + soundBox.getValue() + ")");
     }
 
     private void stopMetronome() {
+        if (playing) {
+            stopPlayThrough();
+            return;
+        }
         if (metronome == null) return;
         metronome.stop();
         metronome = null;
@@ -815,37 +855,57 @@ public class Main extends Application {
     /** Called on every metronome beat; steps through notes when Play Through is active. */
     private void onBeat(int beatNumber) {
         Platform.runLater(() -> {
-            if (playing && scheduledPlayback != null) {
-                scheduledPlayback.onBeat(beatNumber);
+            if (!playing || scheduledPlayback == null) return;
+            int totalCountIn = barsBefore * 4;
+            if (beatNumber <= totalCountIn) {
+                statusLabel.setText("Count-in " + beatNumber + " / " + totalCountIn);
+            } else if (beatNumber == totalCountIn + 1) {
+                statusLabel.setText("Play through \u2013 play along!");
             }
+            scheduledPlayback.onBeat(beatNumber);
         });
     }
 
+    /** One-click exercise: arm mic, metronome, count-in, cursor and scoring together. */
     private void startPlayThrough() {
-        if (metronome == null || !metronome.isRunning()) {
-            statusLabel.setText("Start the metronome first");
+        if (playing) return;
+        if (expectedNotes.isEmpty()) {
+            statusLabel.setText("Load a score first");
             return;
         }
-        if (playing) return;
+        if (metronome != null) {
+            metronome.stop();
+            metronome = null;
+        }
+        if (micInput == null || !micInput.isRunning()) {
+            startMic();
+        }
+
+        int countInBeats = barsBefore * 4;
+        startMetronomeWithCountIn(countInBeats);
 
         playing = true;
-        scheduledPlayback = new ScheduledPlayback(expectedNotes, divisions, tempoBpm, sheetMusicView, barsBefore);
+        scheduledPlayback = new ScheduledPlayback(
+                expectedNotes, divisions, tempoBpm, sheetMusicView, barsBefore);
         scheduledPlayback.start();
-
-        // Kick drum for the count-in lead-in (kept audible even when NONE is chosen).
-        metronome.setSound(Metronome.Sound.KICK);
 
         playBtn.setDisable(true);
         stopBtn.setDisable(false);
         metroStartBtn.setDisable(true);
         metroStopBtn.setDisable(true);
+        tempoBox.setDisable(true);
+        soundBox.setDisable(true);
+        countInBox.setDisable(true);
+        difficultyBox.setDisable(true);
         micStartBtn.setDisable(true);
         micStopBtn.setDisable(true);
         tunerMicStartBtn.setDisable(true);
         tunerMicStopBtn.setDisable(true);
         micToggleBtn.setDisable(true);
 
-        statusLabel.setText("Play-through active \u2013 count-in " + barsBefore + " bars");
+        statusLabel.setText(countInBeats > 0
+                ? "Play-through armed \u2013 count-in " + barsBefore + " bars"
+                : "Play through \u2013 play along!");
     }
 
     private void stopPlayThrough() {
@@ -855,11 +915,19 @@ public class Main extends Application {
             scheduledPlayback.stop();
             scheduledPlayback = null;
         }
+        if (metronome != null) {
+            metronome.stop();
+            metronome = null;
+        }
 
         playBtn.setDisable(false);
         stopBtn.setDisable(true);
         metroStartBtn.setDisable(false);
-        metroStopBtn.setDisable(false);
+        metroStopBtn.setDisable(true);
+        tempoBox.setDisable(false);
+        soundBox.setDisable(false);
+        countInBox.setDisable(false);
+        difficultyBox.setDisable(false);
         updateMicButtons();
         micToggleBtn.setDisable(false);
 
