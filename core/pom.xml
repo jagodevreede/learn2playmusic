@@ -51,6 +51,14 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- Fluent assertions for tests -->
+        <dependency>
+            <groupId>org.assertj</groupId>
+            <artifactId>assertj-core</artifactId>
+            <version>3.27.7</version>
+            <scope>test</scope>
+        </dependency>
+
         <!-- MP3 decoder for Java Sound (lets TarsosDSP read .mp3 files) -->
         <dependency>
             <groupId>com.googlecode.soundlibs</groupId>

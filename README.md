@@ -71,7 +71,30 @@ quality and breaks the multiplier — the maximum cannot be reached early.
 - Pitch: ±50¢ full credit, falls to 0 by ±200¢ (Easy uses ±50¢ as the pass window).
 
 ## Audio-file Scoring (unit test / offline)
-`FilePitchDetector` runs YIN pitch detection over an MP3/WAV file, aligns detections to the score's expected note start times (nearest-in-time detection matching expected MIDI), and scores via `ScoringEngine`. It handles transposing instruments (e.g., baritone sax = down 21 semitones) automatically from the MusicXML `<transpose>` element. The included fixture (`the b on sax.mxl` + `.wav`) yields a perfect score up to the cap for its length and difficulty.
+`FilePitchDetector` runs YIN pitch detection over an MP3/WAV file, aligns detections to the score's expected note start times (nearest-in-time detection matching expected MIDI), and scores via `ScoringEngine`. It handles transposing instruments (e.g., baritone sax = down 21 semitones) automatically from the MusicXML `<transpose>` element. The included fixture (`the b on sax.mxl` + `the b on sax.mp3`, a recording of 16 notes) reaches its length-aware cap on Easy/Medium; its live timing does not satisfy Hard's ±30 ms window. Audio fixtures are stored as MP3 to avoid large binaries in git: use **MPEG-1 Layer III, 44.1 kHz, mono, 64 kbps CBR**, so the existing `mp3spi` test dependency can decode them. The Flight of the Bumblebee fixture was converted from stereo/24 kHz with its ~100 ms lead-in trimmed, so its notes line up with the score at the default ±150 ms onset window. `FilePitchDetector` itself only reads WAV, so the test decodes the MP3 to 16-bit PCM in a temp dir first (it also down-mixes stereo to mono, should you add such a fixture). `MusicPieceScoringIntegrationTest` is parameterized over the `.mxl` + `.mp3` fixture pairs in `pieces()` — same assertions, different input and different expected results ("the b on sax" reaches 80/80; the Bumblebee take reaches 500/500). A wrong-note case is checked for each pair, and a separate parameterized test prints the max scores (per difficulty) of every `.mxl` in `core/src/test/resources`; add a `PieceCase` entry when dropping in a new pair.
+
+To convert a recording into a compatible fixture (mono, 44.1 kHz, MP3 64 kbps CBR):
+
+```bash
+ffmpeg -i input.wav \
+  -vn -map_metadata -1 \
+  -ac 1 -ar 44100 \
+  -c:a libmp3lame -b:a 64k \
+  output.mp3
+```
+
+If the recording has a lead-in before the first note, trim it so the notes line up with the score's ticks (adjust `0.1` as needed; trim too much and the first note is lost — drop `-af` entirely when there is no lead-in):
+
+```bash
+ffmpeg -i input.mp3 \
+  -vn -map_metadata -1 \
+  -af "atrim=start=0.1,asetpts=PTS-STARTPTS" \
+  -ac 1 -ar 44100 \
+  -c:a libmp3lame -b:a 64k \
+  output.mp3
+```
+
+Check the result with `ffprobe -v error -show_entries stream=codec_name,sample_rate,channels,bit_rate -of default=noprint_wrappers=1 output.mp3` — expect `mp3`, `44100`, `1`, `~64000`.
 
 ## Architecture
 - **core module**: Pure Java library for parsing and scoring

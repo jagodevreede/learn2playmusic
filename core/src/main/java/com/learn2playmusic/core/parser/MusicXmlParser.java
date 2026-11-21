@@ -260,7 +260,7 @@ public final class MusicXmlParser {
                 int baseSemitone = switch (step) {
                     case "C" -> 0;
                     case "D" -> 2;
-                    case "E" -> 3;
+                    case "E" -> 4;
                     case "F" -> 5;
                     case "G" -> 7;
                     case "A" -> 9;
@@ -316,7 +316,7 @@ public final class MusicXmlParser {
         int baseSemitone = switch (step) {
             case "C" -> 0;
             case "D" -> 2;
-            case "E" -> 3;
+            case "E" -> 4;
             case "F" -> 5;
             case "G" -> 7;
             case "A" -> 9;
@@ -324,7 +324,8 @@ public final class MusicXmlParser {
             default -> 0;
         };
         int semitone = baseSemitone + alter + (octave - 4) * 12;
-        return 440.0 * Math.pow(2, semitone / 12.0);
+        // semitone is measured from C4 (MIDI 60); A4 (MIDI 69) is the 440 Hz reference.
+        return 440.0 * Math.pow(2, (semitone - 9) / 12.0);
     }
 
     /** Remove any DOCTYPE declaration from an XML string so the parser won't fetch external DTDs. */
