@@ -79,6 +79,13 @@
             <artifactId>jvm</artifactId>
             <version>2.5</version>
         </dependency>
+
+        <!-- Pure-Java LAME port for encoding recorded takes to MP3 -->
+        <dependency>
+            <groupId>de.sciss</groupId>
+            <artifactId>jump3r</artifactId>
+            <version>1.0.5</version>
+        </dependency>
     </dependencies>
 
     <build>

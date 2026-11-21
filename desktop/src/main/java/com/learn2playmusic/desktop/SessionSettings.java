@@ -49,6 +49,8 @@ public final class SessionSettings {
     public static final String KEY_ZOOM = "zoom";
     public static final String KEY_FEEDBACK = "feedback";
     public static final String KEY_REMEMBER = "remember";
+    public static final String KEY_RECORD = "record";
+    public static final String KEY_RECORD_DIR = "record-dir";
 
     private static final int MAX_RECENT_SCORES = 5;
 
@@ -76,6 +78,9 @@ public final class SessionSettings {
     private int zoomPercent = 150;
     private boolean showFeedback = true;
     private boolean remember = true;
+    private boolean record = false;
+    /** Last folder used for recorded takes; empty means "ask again next session". */
+    private String recordDir = "";
 
     /** Keys currently overridden by CLI args (never written back to disk). */
     private final Set<String> cliOverrides = new LinkedHashSet<>();
@@ -128,6 +133,12 @@ public final class SessionSettings {
         p.setProperty(KEY_ZOOM, fitWidth ? "fit" : Integer.toString(zoomPercent));
         p.setProperty(KEY_FEEDBACK, Boolean.toString(showFeedback));
         p.setProperty(KEY_REMEMBER, Boolean.toString(remember));
+        if (!hasCliOverride(KEY_RECORD)) {
+            p.setProperty(KEY_RECORD, Boolean.toString(record));
+        }
+        if (!hasCliOverride(KEY_RECORD_DIR)) {
+            p.setProperty(KEY_RECORD_DIR, recordDir);
+        }
 
         Path parent = path.toAbsolutePath().getParent();
         if (parent != null) Files.createDirectories(parent);
@@ -177,6 +188,8 @@ public final class SessionSettings {
         zoomPercent = d.zoomPercent;
         showFeedback = d.showFeedback;
         remember = d.remember;
+        record = d.record;
+        recordDir = d.recordDir;
         cliOverrides.clear();
     }
 
@@ -231,6 +244,8 @@ public final class SessionSettings {
             }
             case KEY_FEEDBACK -> showFeedback = parseBoolean(value);
             case KEY_REMEMBER -> remember = parseBoolean(value);
+            case KEY_RECORD -> record = parseBoolean(value);
+            case KEY_RECORD_DIR -> recordDir = value;
             default -> throw new IllegalArgumentException("Unknown setting: " + key);
         }
     }
@@ -336,4 +351,8 @@ public final class SessionSettings {
     public void setShowFeedback(boolean showFeedback) { this.showFeedback = showFeedback; }
     public boolean isRemember() { return remember; }
     public void setRemember(boolean remember) { this.remember = remember; }
+    public boolean isRecord() { return record; }
+    public void setRecord(boolean record) { this.record = record; }
+    public String getRecordDir() { return recordDir; }
+    public void setRecordDir(String recordDir) { this.recordDir = recordDir; }
 }

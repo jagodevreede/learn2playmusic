@@ -11,6 +11,7 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
 - **Difficulty modes**: Easy (right note only), Medium (forgiving timing), Hard (correct tempo)
 - **Performance Analysis**: Measures timing (±30ms) and pitch (±50 cents) accuracy
 - **Gamification**: Score/streak tracking for motivation
+- **Recording**: Save each play-through as a numbered MP3 take (mic only)
 
 ## Setup
 - Java 25+ (Zulu 25.0.3) and Maven 3.10+
@@ -39,6 +40,14 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
    off, green when on (tooltip / accessible text reflect the state)
 5. Use `▶ Play Through` and `[ ■ Stop ]` in the bottom bar to run another exercise.
    Score/streak and a decorative mic meter are shown in the bottom HUD
+ 6. Tick **Record each play-through (MP3)** on the setup screen (or **Record
+    takes** in the `[ Settings ]` panel) to save your playing. The first run asks
+    which folder to save into (the last folder is offered again next time;
+    cancelling uses `~/Learn2PlayMusic/recordings`). Each `Play Through` run
+    becomes one `<score-title>-N.mp3` file — `1`, `2`, `3`, … continue across
+    sessions, so takes are never overwritten. An active take is finalized when
+    you press Stop, stop the mic, leave the practice screen or quit the app;
+    a red `● REC` marker appears in the footer while recording.
 
 The UI uses a dark rounded "practice studio" theme like the reference screenshot;
 the sheet-music page itself stays white on purpose.
@@ -58,9 +67,10 @@ mvn -q exec:java -pl desktop \
 Common options: `--score <file>` (also accepted as a positional argument),
 `--mode guided|free|tuner`, `--tempo auto|<bpm>`, `--metro-sound CLICK|KICK|RIMSHOT|WOODBLOCK|COWBELL|NONE`,
 `--count-in 0|1|2|4`, `--difficulty easy|medium|hard`, `--start-mic[=false]`,
-`--start-click[=false]`, `--feedback[=false]`, `--theme light|dark`, `--zoom fit|<percent>`,
-`--ref-pitch <hz>`, `--autostart`, `--reset-settings`, `--no-save`,
-`--settings-file <path>`. Options still marked `TODO` in the UI (mic device,
+`--start-click[=false]`, `--feedback[=false]`, `--record[=false]`,
+`--record-dir <folder>` (skips the folder prompt for that run),
+`--theme light|dark`, `--zoom fit|<percent>`, `--ref-pitch <hz>`, `--autostart`,
+`--reset-settings`, `--no-save`, `--settings-file <path>`. Options still marked `TODO` in the UI (mic device,
 adjustable judging windows, dark theme) are accepted but not wired up yet.
 
 MuseScore exports are lightly pre-processed before engraving: long editorial
@@ -131,7 +141,8 @@ Check the result with `ffprobe -v error -show_entries stream=codec_name,sample_r
 ## Architecture
 - **core module**: Pure Java library for parsing and scoring
 - **desktop module**: JavaFX UI with sheet music rendering and audio input
-- **TarsosDSP**: Used for low-latency microphone capture and pitch detection
+- **TarsosDSP**: Used for low-latency microphone capture, pitch detection and WAV staging of takes
+- **jump3r**: Pure-Java LAME port that encodes staged WAV takes to MP3 (no external ffmpeg needed)
 
 ## Screenshot Verification
 Run with `-Ddemo.startup=true` to capture the setup screen, or
@@ -151,8 +162,9 @@ tuner screen (with sample values).
 ✅ Real-time scoring and streaks  
 ✅ Offline audio-file scoring (MP3/WAV → length/difficulty-aware score)  
 ✅ Transposing-instrument support (baritone sax: chromatic −9 + octave −1)  
-✅ Intuitive UI with all required controls  
-✅ Viewport sizing fixed (no more right-edge clipping)  
+✅ Intuitive UI with all required controls
+✅ Viewport sizing fixed (no more right-edge clipping)
+✅ Numbered MP3 recordings of each play-through (mic input only)
 
 ## Next Steps (TODO markers are in the code)
 - Auto-detect tempo from the first 2 bars of audio (header currently reads the tempo from the score)

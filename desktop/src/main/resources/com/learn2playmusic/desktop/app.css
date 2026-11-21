@@ -295,6 +295,13 @@
     -fx-cursor: default;
 }
 
+.rec-indicator {
+    -fx-text-fill: #ef6b6b;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-padding: 0 0 0 4;
+}
+
 .secondary-button {
     -fx-background-color: #3a3c3e;
     -fx-background-radius: 8;

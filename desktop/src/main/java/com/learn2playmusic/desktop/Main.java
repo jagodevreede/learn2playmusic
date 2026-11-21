@@ -20,6 +20,7 @@ import javafx.scene.Group;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
@@ -36,6 +37,7 @@ import javafx.scene.shape.Circle;
 import javafx.scene.shape.Line;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.transform.Rotate;
+import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.util.StringConverter;
@@ -85,6 +87,7 @@ public class Main extends Application {
     private int barsBefore = 2;  // count-in bars (default 2)
     private FileChooser fileChooser;
     private MicInput micInput;
+    private TakeRecorder takeRecorder;
     private PitchProcessorListener pitchListener;
     private String loadedTitle = "No score loaded";
     private boolean tunerActive = false;
@@ -107,6 +110,7 @@ public class Main extends Application {
     private Button metroStopBtn;
     private Button playBtn;
     private Button stopBtn;
+    private Label recIndicator;
 
     private ChoiceBox<String> tempoBox;
     private ChoiceBox<Metronome.Sound> soundBox;
@@ -121,6 +125,7 @@ public class Main extends Application {
     private Label streakLabel;
 
     private VBox settingsPanel;
+    private CheckBox recordPanelBox;
     private final LevelMeter levelMeter = new LevelMeter();
 
     private static final String AUTO_TEMPO = "Auto (from score)";
@@ -239,6 +244,7 @@ public class Main extends Application {
                 (obs, oldV, newV) -> updateSystemWidth());
 
         stage.show();
+        stage.setOnCloseRequest(e -> shutdownRecording());
         updateMicButtons();
         syncPanelFromSettings();
         showScreen(Screen.STARTUP);
@@ -435,6 +441,22 @@ public class Main extends Application {
         stopBtn.getStyleClass().add("secondary-button");
         stopBtn.setDisable(true);
         stopBtn.setOnAction(e -> stopPlayThrough());
+
+        recIndicator = label("\u25CF REC", "rec-indicator");
+        recIndicator.setVisible(false);
+        recIndicator.setManaged(false);
+
+        // Same setting as the startup screen; both views stay in sync.
+        recordPanelBox = new CheckBox("Record each play-through");
+        recordPanelBox.getStyleClass().add("start-check");
+        recordPanelBox.setOnAction(e -> {
+            if (syncingPanel) return;
+            settings.applyValue(SessionSettings.KEY_RECORD,
+                    Boolean.toString(recordPanelBox.isSelected()));
+            settings.clearCliOverride(SessionSettings.KEY_RECORD);
+            saveSettings();
+            if (startupView != null) startupView.refresh();
+        });
     }
 
     private VBox createSettingsPanel() {
@@ -472,6 +494,7 @@ public class Main extends Application {
                 settingsRow("Difficulty", difficultyBox),
                 settingsRow("Mic input", new HBox(6, micStartBtn, micStopBtn)),
                 settingsRow("Click track", new HBox(6, metroStartBtn, metroStopBtn)),
+                settingsRow("Record takes", recordPanelBox),
                 settingsRow("Sheet theme", row(
                         label("Light", "settings-label"),
                         todo("Dark theme"))),
@@ -509,7 +532,7 @@ public class Main extends Application {
     }
 
     private HBox createFooter() {
-        VBox transport = new VBox(5, new HBox(10, playBtn, stopBtn), statusLabel);
+        VBox transport = new VBox(5, new HBox(10, playBtn, stopBtn, recIndicator), statusLabel);
         VBox scoreBox = new VBox(3, scoreLabel, streakLabel);
         scoreBox.setAlignment(Pos.CENTER);
         HBox.setHgrow(scoreBox, Priority.ALWAYS);
@@ -779,6 +802,51 @@ public class Main extends Application {
         }
     }
 
+    /**
+     * Ask where this session's takes should go. A CLI-supplied folder is used
+     * as-is for this run; otherwise the last folder is offered as the starting
+     * point. Cancelling falls back to ~/Learn2PlayMusic/recordings so a take is
+     * never lost just because the dialog was dismissed.
+     */
+    private Path prepareRecording() {
+        if (!settings.isRecord() || settings.getMode() == SessionSettings.Mode.TUNER) {
+            return null;
+        }
+        String saved = settings.getRecordDir();
+        if (settings.hasCliOverride(SessionSettings.KEY_RECORD_DIR)
+                && saved != null && !saved.isBlank()) {
+            return Path.of(saved);
+        }
+
+        DirectoryChooser chooser = new DirectoryChooser();
+        chooser.setTitle("Where should this session's recordings be saved?");
+        if (saved != null && !saved.isBlank() && Files.isDirectory(Path.of(saved))) {
+            chooser.setInitialDirectory(Path.of(saved).toFile());
+        }
+        File chosen = chooser.showDialog(stage);
+        Path dir;
+        if (chosen != null) {
+            dir = chosen.toPath();
+            settings.clearCliOverride(SessionSettings.KEY_RECORD_DIR);
+        } else {
+            dir = Path.of(System.getProperty("user.home"), "Learn2PlayMusic", "recordings");
+            startupView.setStatus("Recording to default folder " + dir);
+        }
+        settings.applyValue(SessionSettings.KEY_RECORD_DIR, dir.toString());
+        startupView.setRecordDir(dir.toString());
+        saveSettings();
+        return dir;
+    }
+
+    /** Finish any active take and wait for its MP3 conversion before quitting. */
+    private void shutdownRecording() {
+        if (takeRecorder == null) return;
+        if (takeRecorder.isRecording()) {
+            takeRecorder.stopTake();
+        }
+        takeRecorder.awaitIdle();
+    }
+
     /** Discard saved settings and restore built-in defaults. */
     private void resetSettings() {
         settings.resetToDefaults();
@@ -800,6 +868,7 @@ public class Main extends Application {
             countInBox.setValue(settings.getCountInBars() == 1
                     ? "1 bar" : settings.getCountInBars() + " bars");
             difficultyBox.setValue(settings.getDifficulty());
+            recordPanelBox.setSelected(settings.isRecord());
             barsBefore = settings.getCountInBars();
             countInHeaderLabel.setText("Count-in: " + barsBefore + " bars");
             updateEffectiveTempo();
@@ -839,9 +908,17 @@ public class Main extends Application {
             return;
         }
 
+        Path recordingDir = prepareRecording();
         syncPanelFromSettings();
         if (hasScore) {
             loadFileFrom(new File(score));
+        }
+        if (recordingDir != null) {
+            try {
+                takeRecorder = new TakeRecorder(micInput, recordingDir, loadedTitle);
+            } catch (IOException ex) {
+                statusLabel.setText("Could not prepare recordings: " + ex.getMessage());
+            }
         }
         saveSettings();
 
@@ -995,9 +1072,18 @@ public class Main extends Application {
 
     private void stopMic() {
         if (micInput == null || !micInput.isRunning()) return;
+        String takeMessage = null;
+        if (takeRecorder != null && takeRecorder.isRecording()) {
+            Path take = takeRecorder.stopTake();
+            recIndicator.setVisible(false);
+            recIndicator.setManaged(false);
+            if (take != null) {
+                takeMessage = "Take saved to " + take;
+            }
+        }
         micInput.stop();
         updateMicButtons();
-        statusLabel.setText("Mic stopped");
+        statusLabel.setText(takeMessage == null ? "Mic stopped" : takeMessage + " \u00b7 Mic stopped");
     }
 
     private int pitchedNoteCount() {
@@ -1079,6 +1165,17 @@ public class Main extends Application {
                 expectedNotes, divisions, tempoBpm, sheetMusicView, barsBefore);
         scheduledPlayback.start();
 
+        if (takeRecorder != null) {
+            try {
+                String takeName = takeRecorder.startTake();
+                recIndicator.setVisible(true);
+                recIndicator.setManaged(true);
+                statusLabel.setText("Recording " + takeName + " \u2013 play along!");
+            } catch (IOException | RuntimeException ex) {
+                statusLabel.setText("Could not start recording: " + ex.getMessage());
+            }
+        }
+
         playBtn.setDisable(true);
         stopBtn.setDisable(false);
         metroStartBtn.setDisable(true);
@@ -1123,6 +1220,15 @@ public class Main extends Application {
 
         sheetMusicView.setCursorQuarters(0);
         statusLabel.setText("Play-through stopped");
+
+        if (takeRecorder != null && takeRecorder.isRecording()) {
+            Path take = takeRecorder.stopTake();
+            recIndicator.setVisible(false);
+            recIndicator.setManaged(false);
+            if (take != null) {
+                statusLabel.setText("Take saved to " + take);
+            }
+        }
     }
 
     /** Colors the first few notes for screenshot verification only. */

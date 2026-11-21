@@ -67,6 +67,19 @@ class CliOptionsTest {
     }
 
     @Test
+    void recordOptionsAreParsed() {
+        CliOptions cli = CliOptions.parse(new String[]{
+                "--record", "--record-dir=/tmp/takes", "--record=false"});
+        assertFalse(cli.hasErrors());
+        SessionSettings s = SessionSettings.defaults();
+        cli.applyTo(s);
+        assertFalse(s.isRecord());  // last one wins
+        assertEquals("/tmp/takes", s.getRecordDir());
+        assertTrue(s.hasCliOverride(SessionSettings.KEY_RECORD));
+        assertTrue(s.hasCliOverride(SessionSettings.KEY_RECORD_DIR));
+    }
+
+    @Test
     void reportsUnknownOptionsAndMissingValues() {
         CliOptions cli = CliOptions.parse(new String[]{"--bogus", "--tempo"});
         assertTrue(cli.hasErrors());

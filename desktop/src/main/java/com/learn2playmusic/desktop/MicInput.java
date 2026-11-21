@@ -2,12 +2,16 @@ package com.learn2playmusic.desktop;
 
 import be.tarsos.dsp.AudioDispatcher;
 import be.tarsos.dsp.AudioEvent;
+import be.tarsos.dsp.AudioProcessor;
 import be.tarsos.dsp.io.jvm.AudioDispatcherFactory;
+import be.tarsos.dsp.io.jvm.WaveformWriter;
 import be.tarsos.dsp.pitch.PitchProcessor;
 import be.tarsos.dsp.pitch.PitchDetectionHandler;
 import be.tarsos.dsp.pitch.PitchDetectionResult;
 
+import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.LineUnavailableException;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -27,6 +31,7 @@ public class MicInput {
 
     private AudioDispatcher dispatcher;
     private PitchProcessor pitchProcessor;
+    private RecordingProcessor recorder;
     private final List<PitchListener> listeners = new CopyOnWriteArrayList<>();
     private final AtomicBoolean running = new AtomicBoolean(false);
 
@@ -97,8 +102,47 @@ public class MicInput {
         }
     }
 
-    /** Stop microphone capture */
+    /**
+     * Start writing the incoming mic buffers to a WAV file. The mic must already
+     * be running; the writer is attached to the same dispatcher as the pitch
+     * detector so both see the identical audio stream.
+     */
+    public synchronized void startRecording(Path wavFile) {
+        if (!running.get() || dispatcher == null) {
+            throw new IllegalStateException("Start the mic before recording");
+        }
+        if (recorder != null) {
+            throw new IllegalStateException("A recording is already in progress");
+        }
+        // Matches AudioDispatcherFactory.fromDefaultMicrophone(44100, 1024).
+        AudioFormat format = new AudioFormat(44100.0f, 16, 1, true, false);
+        recorder = new RecordingProcessor(wavFile, new WaveformWriter(format, wavFile.toString()));
+        dispatcher.addAudioProcessor(recorder);
+    }
+
+    /**
+     * Finish the current WAV recording. Removing the processor from the
+     * dispatcher also calls {@code processingFinished()}, which writes the WAV
+     * header; the call is synchronized so no buffer can be written afterwards.
+     *
+     * @return the WAV file, or {@code null} if nothing was being recorded
+     */
+    public synchronized Path stopRecording() {
+        if (recorder == null) return null;
+        RecordingProcessor finished = recorder;
+        recorder = null;
+        dispatcher.removeAudioProcessor(finished);
+        return finished.wavFile;
+    }
+
+    /** True while a take is being captured. */
+    public synchronized boolean isRecording() {
+        return recorder != null;
+    }
+
+    /** Stop microphone capture, finishing any active take first. */
     public void stop() {
+        stopRecording();
         if (running.compareAndSet(true, false)) {
             try {
                 dispatcher.stop();
@@ -122,5 +166,26 @@ public class MicInput {
     /** Check if mic is currently running */
     public boolean isRunning() {
         return running.get();
+    }
+
+    /** Serializes a buffer write with the finalization done on stop. */
+    private static final class RecordingProcessor implements AudioProcessor {
+        private final Path wavFile;
+        private final WaveformWriter writer;
+
+        RecordingProcessor(Path wavFile, WaveformWriter writer) {
+            this.wavFile = wavFile;
+            this.writer = writer;
+        }
+
+        @Override
+        public synchronized boolean process(AudioEvent audioEvent) {
+            return writer.process(audioEvent);
+        }
+
+        @Override
+        public synchronized void processingFinished() {
+            writer.processingFinished();
+        }
     }
 }
