@@ -39,6 +39,17 @@ public final class PlaybackClock {
         this.beatOneNs = timestampNs;
     }
 
+    /**
+     * Stamp beat 1 only if nothing has stamped it yet. Used when a run is
+     * triggered by the player's first note: the mic timestamp wins over the
+     * metronome's first tick a few milliseconds later.
+     */
+    public synchronized void markBeatOneIfUnset(long timestampNs) {
+        if (beatOneNs == NOT_STARTED) {
+            beatOneNs = timestampNs;
+        }
+    }
+
     public boolean isRunning() {
         return beatOneNs != NOT_STARTED;
     }

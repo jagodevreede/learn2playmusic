@@ -163,6 +163,7 @@ public final class StartupView extends VBox {
             ToggleButton b = new ToggleButton(switch (mode) {
                 case GUIDED -> "Guided practice";
                 case FREE -> "Free practice";
+                case FIRST_NOTE -> "Start on first note";
                 case TUNER -> "Tuner only";
             });
             b.getStyleClass().add("mode-button");
@@ -174,7 +175,9 @@ public final class StartupView extends VBox {
         HBox row = new HBox(12, buttons, tagLabel(SessionSettings.KEY_MODE));
         row.setAlignment(Pos.CENTER_LEFT);
         card.getChildren().addAll(row,
-                label("Guided: count-in + play-through + scoring. Free: mic and click, no scoring.", "hint-label"),
+                label("Guided: count-in + play-through + scoring. Start on first note: guided scoring"
+                                + " with no count-in \u2014 play the first note to begin. Free: mic and click, no scoring.",
+                        "hint-label"),
                 namedRow("Start behaviour", new HBox(18, startMicBox, startClickBox), null));
         return card;
     }
@@ -319,6 +322,7 @@ public final class StartupView extends VBox {
                 lastMode = (SessionSettings.Mode) newT.getUserData();
                 settings.setMode(lastMode);
                 settings.clearCliOverride(SessionSettings.KEY_MODE);
+                updateCountInAvailability();
                 updateStartButton();
                 changed();
             });
@@ -374,6 +378,7 @@ public final class StartupView extends VBox {
                     ? AUTO_TEMPO : bpm);
             soundBox.setValue(settings.getMetronomeSound());
             countInBox.setValue(countInLabel(settings.getCountInBars()));
+            updateCountInAvailability();
             difficultyBox.setValue(settings.getDifficulty());
             syncTempoNote();
 
@@ -464,6 +469,15 @@ public final class StartupView extends VBox {
             b.setTooltip(new javafx.scene.control.Tooltip(path));
             recentBox.getChildren().add(b);
         }
+    }
+
+    /** First-note start has no count-in; keep the saved value for other modes. */
+    private void updateCountInAvailability() {
+        boolean available = settings.isCountInAvailable();
+        countInBox.setDisable(!available);
+        countInBox.setTooltip(available ? null
+                : new javafx.scene.control.Tooltip(
+                        "Count-in is not available when starting on the first note."));
     }
 
     private void syncTempoNote() {

@@ -31,6 +31,13 @@ public class PitchProcessorListener implements MicInput.PitchListener {
 
         /** Fired when a new performance starts so old note colors can be cleared. */
         default void onPerformanceReset() { }
+
+        /**
+         * Fired once, on the mic thread, when the first confident note of an
+         * armed first-note run is detected. The stamp shares the monotonic
+         * clock used by {@link PlaybackClock}.
+         */
+        default void onFirstNoteDetected(double frequencyHz, double confidence, long timestampNs) { }
     }
 
     /** Minimum probability to accept a pitch reading (0..1). */
@@ -59,6 +66,8 @@ public class PitchProcessorListener implements MicInput.PitchListener {
     private volatile boolean enabled = true;
     /** Selected judging rules; easy (pitch only) is the default. */
     private volatile Difficulty difficulty = Difficulty.EASY;
+    /** First-note start: watch for one onset, but don't score until it triggers the run. */
+    private volatile boolean awaitingFirstNote = false;
 
     public PitchProcessorListener(Score score) {
         this.divisions = score.getDivisions();
@@ -86,6 +95,18 @@ public class PitchProcessorListener implements MicInput.PitchListener {
         if (!enabled) {
             noteActive = false;
         }
+    }
+
+    /** Arm first-note start; the next confident onset triggers the run. */
+    public void setAwaitingFirstNote(boolean awaiting) {
+        this.awaitingFirstNote = awaiting;
+        if (awaiting) {
+            noteActive = false;
+        }
+    }
+
+    public boolean isAwaitingFirstNote() {
+        return awaitingFirstNote;
     }
 
     /** Choose how strictly a performance is judged (also resets the score). */
@@ -135,6 +156,23 @@ public class PitchProcessorListener implements MicInput.PitchListener {
             return;
         }
 
+        if (awaitingFirstNote) {
+            // Flip first so a second YIN frame for the same note cannot re-trigger.
+            awaitingFirstNote = false;
+            if (uiCallback != null) {
+                uiCallback.onFirstNoteDetected(frequencyHz, confidence, timestampNs);
+            }
+            // The callback stamps the clock before we get here. Force zero
+            // timing deviation so detection latency never penalises this note.
+            acceptOnset(frequencyHz, timestampNs, true);
+            return;
+        }
+
+        acceptOnset(frequencyHz, timestampNs, false);
+    }
+
+    /** Judge one accepted onset against the next expected note. */
+    private void acceptOnset(double frequencyHz, long timestampNs, boolean forceZeroTiming) {
         int idx = noteIndex.get();
         if (idx >= expectedNotes.size()) {
             return;
@@ -146,9 +184,9 @@ public class PitchProcessorListener implements MicInput.PitchListener {
 
         // Timing comes from the shared clock (includes count-in + manual tempo).
         PlaybackClock activeClock = clock;
-        int timingMsDeviation = activeClock != null
+        int timingMsDeviation = forceZeroTiming ? 0 : (activeClock != null
                 ? activeClock.deviationMs(timestampNs, expected.startTick, divisions)
-                : Integer.MAX_VALUE;
+                : Integer.MAX_VALUE);
         int detectedMs = activeClock != null ? (int) activeClock.elapsedMs(timestampNs) : 0;
 
         // Fine-grained intonation relative to the expected sounding frequency,

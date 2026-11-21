@@ -58,6 +58,35 @@ class TakeRecorderTest {
         assertEquals(0xE0, header[1] & 0xE0, "MPEG frame sync bits");
     }
 
+    @Test
+    void trimsLeadingSilenceBeforeEncoding() throws Exception {
+        Path wav = tempDir.resolve("trim.wav");
+        Path full = tempDir.resolve("full.mp3");
+        Path trimmed = tempDir.resolve("trimmed.mp3");
+        writeWav(wav, 17640, 17640);  // 0.4 s silence + 0.4 s tone
+
+        Mp3Converter.encode(wav, full);
+        Mp3Converter.encode(wav, trimmed, 200_000_000L);  // drop 0.2 s
+
+        assertTrue(Files.size(trimmed) < Files.size(full) - 100,
+                "a trimmed take should encode to fewer MP3 frames");
+        assertEquals(0xFF, Files.readAllBytes(trimmed)[0] & 0xFF, "MPEG frame sync byte");
+    }
+
+    private static void writeWav(Path wav, int silenceFrames, int toneFrames) throws Exception {
+        int total = silenceFrames + toneFrames;
+        byte[] pcm = new byte[total * 2];
+        for (int i = 0; i < toneFrames; i++) {
+            short value = (short) (Math.sin(2 * Math.PI * 440 * i / 44100.0) * 12000);
+            pcm[2 * (silenceFrames + i)] = (byte) value;
+            pcm[2 * (silenceFrames + i) + 1] = (byte) (value >> 8);
+        }
+        try (AudioInputStream in = new AudioInputStream(
+                new ByteArrayInputStream(pcm), Mp3Converter.PCM_FORMAT, total)) {
+            AudioSystem.write(in, AudioFileFormat.Type.WAVE, wav.toFile());
+        }
+    }
+
     private static void writeHalfSecondSine(Path wav) throws Exception {
         int frames = 22050;
         byte[] pcm = new byte[frames * 2];  // 16-bit mono

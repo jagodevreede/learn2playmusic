@@ -67,6 +67,18 @@ class CliOptionsTest {
     }
 
     @Test
+    void firstNoteModeIsParsedAndIgnoresCountIn() {
+        CliOptions cli = CliOptions.parse(new String[]{
+                "--mode", "first-note", "--count-in", "4"});
+        assertFalse(cli.hasErrors());
+        SessionSettings s = SessionSettings.defaults();
+        cli.applyTo(s);
+        assertEquals(SessionSettings.Mode.FIRST_NOTE, s.getMode());
+        assertEquals(4, s.getCountInBars(), "saved count-in is preserved for other modes");
+        assertEquals(0, s.effectiveCountInBars());
+    }
+
+    @Test
     void recordOptionsAreParsed() {
         CliOptions cli = CliOptions.parse(new String[]{
                 "--record", "--record-dir=/tmp/takes", "--record=false"});

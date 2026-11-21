@@ -11,6 +11,7 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
 - **Difficulty modes**: Easy (right note only), Medium (forgiving timing), Hard (correct tempo)
 - **Performance Analysis**: Measures timing (±30ms) and pitch (±50 cents) accuracy
 - **Gamification**: Score/streak tracking for motivation
+- **First-note start**: optionally begin a scored run on your first played note instead of pressing Play Through (no count-in)
 - **Recording**: Save each play-through as a numbered MP3 take (mic only)
 
 ## Setup
@@ -22,10 +23,12 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
 1. The app opens on the **Session setup** screen. Configure everything up front:
    - **Score**: choose a MusicXML file or pick one from the recent list (a preview
      shows title, notes, bars and score tempo)
-   - **Session mode**: Guided practice (count-in + play-through + scoring), Free
-     practice (mic + click, no scoring) or Tuner only
+   - **Session mode**: Guided practice (count-in + play-through + scoring), Start
+     on first note (scored run that begins with your first note; no count-in),
+     Free practice (mic + click, no scoring) or Tuner only
    - **Start behaviour**: start the mic and/or click track automatically
-   - **Tempo & click**: auto from score or manual BPM, metronome sound, count-in bars
+   - **Tempo & click**: auto from score or manual BPM, metronome sound, count-in
+     bars (disabled in first-note mode; the saved value is kept for other modes)
    - **Difficulty & judging**: Easy / Medium / Hard, with `TODO` placeholders for
      adjustable pitch/timing windows
    - **Audio & hardware / Appearance**: input device, A4 reference pitch, theme,
@@ -39,7 +42,12 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
 4. The mic icon in the bottom-right HUD is clickable: grey with a red slash when
    off, green when on (tooltip / accessible text reflect the state)
 5. Use `▶ Play Through` and `[ ■ Stop ]` in the bottom bar to run another exercise.
-   Score/streak and a decorative mic meter are shown in the bottom HUD
+   In first-note mode the button reads `[ ● Arm first-note run ]`: press it, then
+   play the first note of the piece — the click, cursor and scoring begin together
+   on that onset, with no count-in. Low-confidence noise does not trigger the run,
+   and the first note is judged on pitch with timing ignored. Pressing Stop while
+   armed cancels the run. Score/streak and a decorative mic meter are shown in the
+   bottom HUD
  6. Tick **Record each play-through (MP3)** on the setup screen (or **Record
     takes** in the `[ Settings ]` panel) to save your playing. The first run asks
     which folder to save into (the last folder is offered again next time;
@@ -47,7 +55,10 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
     becomes one `<score-title>-N.mp3` file — `1`, `2`, `3`, … continue across
     sessions, so takes are never overwritten. An active take is finalized when
     you press Stop, stop the mic, leave the practice screen or quit the app;
-    a red `● REC` marker appears in the footer while recording.
+    a red `● REC` marker appears in the footer while recording. In first-note
+    mode recording starts when the run is armed; leading silence is trimmed at
+    the trigger (keeping a short pre-roll for the note's attack), and a
+    cancelled armed run writes no MP3 and uses up no take number.
 
 The UI uses a dark rounded "practice studio" theme like the reference screenshot;
 the sheet-music page itself stays white on purpose.
@@ -65,8 +76,8 @@ mvn -q exec:java -pl desktop \
 ```
 
 Common options: `--score <file>` (also accepted as a positional argument),
-`--mode guided|free|tuner`, `--tempo auto|<bpm>`, `--metro-sound CLICK|KICK|RIMSHOT|WOODBLOCK|COWBELL|NONE`,
-`--count-in 0|1|2|4`, `--difficulty easy|medium|hard`, `--start-mic[=false]`,
+`--mode guided|free|first-note|tuner`, `--tempo auto|<bpm>`, `--metro-sound CLICK|KICK|RIMSHOT|WOODBLOCK|COWBELL|NONE`,
+`--count-in 0|1|2|4` (accepted but ignored in first-note mode), `--difficulty easy|medium|hard`, `--start-mic[=false]`,
 `--start-click[=false]`, `--feedback[=false]`, `--record[=false]`,
 `--record-dir <folder>` (skips the folder prompt for that run),
 `--theme light|dark`, `--zoom fit|<percent>`, `--ref-pitch <hz>`, `--autostart`,

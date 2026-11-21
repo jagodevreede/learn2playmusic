@@ -135,7 +135,7 @@ public final class CliOptions {
 
                 Score & mode
                   --score <file>            MusicXML score to load (also accepted as first positional arg)
-                  --mode guided|free|tuner  Session mode (default: guided)
+                  --mode guided|free|first-note|tuner  Session mode (default: guided)
                   --start-mic[=false]       Start the microphone with the session (default: true)
                   --start-click[=false]     Start the click track with the session (default: false)
                   --feedback[=false]        Colour notes green/red while playing (default: true)

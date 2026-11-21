@@ -60,6 +60,9 @@ public class Main extends Application {
 
     private enum Screen { STARTUP, PRACTICE, TUNER }
 
+    /** ARMED means the run is waiting for the player's first note. */
+    private enum RunState { IDLE, ARMED, RUNNING }
+
     private Stage stage;
     private Scene scene;
     private SheetMusicView sheetMusicView;
@@ -80,11 +83,13 @@ public class Main extends Application {
     private double tempoBpm = 60.0;
     /** Single timing reference shared by the metronome, play-through and scorer. */
     private final PlaybackClock clock = new PlaybackClock();
-    private boolean playing = false;
+    private RunState runState = RunState.IDLE;
     private double lastViewportWidth = 0;
     private Metronome metronome;
     private ScheduledPlayback scheduledPlayback;
     private int barsBefore = 2;  // count-in bars (default 2)
+    /** Keep a little audio before the trigger so the first note's attack survives the trim. */
+    private static final long FIRST_NOTE_PRE_ROLL_NS = 40_000_000L;
     private FileChooser fileChooser;
     private MicInput micInput;
     private TakeRecorder takeRecorder;
@@ -330,7 +335,7 @@ public class Main extends Application {
             updateEffectiveTempo();
             // A running metronome must restart so beat 1 and the shared clock
             // move to the new tempo. During a play-through the control is disabled.
-            if (metronome != null && metronome.isRunning() && !playing) {
+            if (metronome != null && metronome.isRunning() && runState == RunState.IDLE) {
                 stopMetronome();
                 startMetronome();
             }
@@ -435,7 +440,10 @@ public class Main extends Application {
         playBtn = new Button("[ \u25B6 Play Through ]");
         playBtn.getStyleClass().add("primary-button");
         playBtn.setDisable(true);
-        playBtn.setOnAction(e -> startPlayThrough());
+        playBtn.setOnAction(e -> {
+            if (activeMode == SessionSettings.Mode.FIRST_NOTE) armFirstNoteRun();
+            else startPlayThrough();
+        });
 
         stopBtn = new Button("[ \u25A0 Stop ]");
         stopBtn.getStyleClass().add("secondary-button");
@@ -691,7 +699,7 @@ public class Main extends Application {
 
     /** Show one of the three app screens and update all screen-dependent UI. */
     private void showScreen(Screen screen) {
-        if (playing && screen != Screen.PRACTICE) {
+        if (runState != RunState.IDLE && screen != Screen.PRACTICE) {
             stopPlayThrough();  // don't leave an exercise running in the background
         }
         currentScreen = screen;
@@ -708,7 +716,8 @@ public class Main extends Application {
         if (pitchListener != null) {
             // Free practice runs the mic without scoring.
             pitchListener.setEnabled(screen == Screen.PRACTICE
-                    && activeMode == SessionSettings.Mode.GUIDED);
+                    && (activeMode == SessionSettings.Mode.GUIDED
+                        || activeMode == SessionSettings.Mode.FIRST_NOTE));
         }
         if (settingsPanel.isVisible()) toggleSettings();
 
@@ -729,7 +738,7 @@ public class Main extends Application {
         } else {
             titleLabel.setText(loadedTitle);
             updateTempoLabel();
-            countInHeaderLabel.setText("Count-in: " + barsBefore + " bars");
+            updateCountInHeader();
             setNodeVisible(settingsBtn, true);
             loadBtn.setDisable(false);
             statusLabel.setText("Practice view");
@@ -842,7 +851,8 @@ public class Main extends Application {
     private void shutdownRecording() {
         if (takeRecorder == null) return;
         if (takeRecorder.isRecording()) {
-            takeRecorder.stopTake();
+            if (runState == RunState.ARMED) takeRecorder.cancelTake();
+            else takeRecorder.stopTake();
         }
         takeRecorder.awaitIdle();
     }
@@ -854,6 +864,40 @@ public class Main extends Application {
         saveSettings();
         syncPanelFromSettings();
         startupView.setStatus("Settings reset to defaults");
+    }
+
+    private void updateCountInHeader() {
+        countInHeaderLabel.setText(activeMode == SessionSettings.Mode.FIRST_NOTE
+                ? "Starts on first note (no count-in)"
+                : "Count-in: " + barsBefore + " bars");
+    }
+
+    private void updatePlayButtonLabel() {
+        playBtn.setText(activeMode == SessionSettings.Mode.FIRST_NOTE
+                ? "[ \u25CF Arm first-note run ]" : "[ \u25B6 Play Through ]");
+    }
+
+    private void updateCountInBoxAvailability() {
+        countInBox.setDisable(runState != RunState.IDLE || !settings.isCountInAvailable());
+        countInBox.setTooltip(settings.isCountInAvailable() ? null
+                : new Tooltip("Count-in is not available when starting on the first note."));
+    }
+
+    /** Disable every control that must stay fixed for the whole run. */
+    private void setRunControlsDisabled(boolean disabled) {
+        playBtn.setDisable(disabled);
+        stopBtn.setDisable(!disabled);
+        metroStartBtn.setDisable(disabled);
+        metroStopBtn.setDisable(disabled);
+        tempoBox.setDisable(disabled);
+        soundBox.setDisable(disabled);
+        difficultyBox.setDisable(disabled);
+        micStartBtn.setDisable(disabled);
+        micStopBtn.setDisable(disabled);
+        tunerMicStartBtn.setDisable(disabled);
+        tunerMicStopBtn.setDisable(disabled);
+        micToggleBtn.setDisable(disabled);
+        updateCountInBoxAvailability();
     }
 
     /** Copy the current settings model into the in-session settings panel. */
@@ -869,8 +913,10 @@ public class Main extends Application {
                     ? "1 bar" : settings.getCountInBars() + " bars");
             difficultyBox.setValue(settings.getDifficulty());
             recordPanelBox.setSelected(settings.isRecord());
-            barsBefore = settings.getCountInBars();
-            countInHeaderLabel.setText("Count-in: " + barsBefore + " bars");
+            barsBefore = settings.effectiveCountInBars();
+            updateCountInHeader();
+            updatePlayButtonLabel();
+            updateCountInBoxAvailability();
             updateEffectiveTempo();
         } finally {
             syncingPanel = false;
@@ -930,9 +976,14 @@ public class Main extends Application {
 
         showScreen(Screen.PRACTICE);
         if (settings.isStartMic()) startMic();
-        if (settings.isStartClick()) startMetronome();
+        // In first-note mode the click may only start with the player's note.
+        if (settings.isStartClick() && mode != SessionSettings.Mode.FIRST_NOTE) {
+            startMetronome();
+        }
         if (mode == SessionSettings.Mode.GUIDED && !expectedNotes.isEmpty()) {
             startPlayThrough();
+        } else if (mode == SessionSettings.Mode.FIRST_NOTE && !expectedNotes.isEmpty()) {
+            armFirstNoteRun();
         } else if (mode == SessionSettings.Mode.FREE) {
             statusLabel.setText("Free practice \u2013 mic and click ready");
         }
@@ -952,7 +1003,7 @@ public class Main extends Application {
     }
 
     private void loadFileFrom(File selectedFile) {
-        if (playing) {
+        if (runState != RunState.IDLE) {
             stopPlayThrough();
         }
         try {
@@ -992,7 +1043,8 @@ public class Main extends Application {
             pitchListener = new PitchProcessorListener(score);
             pitchListener.attachClock(clock);
             pitchListener.setEnabled(currentScreen == Screen.PRACTICE
-                    && activeMode == SessionSettings.Mode.GUIDED);
+                    && (activeMode == SessionSettings.Mode.GUIDED
+                        || activeMode == SessionSettings.Mode.FIRST_NOTE));
             pitchListener.setDifficulty(difficultyBox.getValue());
             scoreLabel.setText(String.format("SCORE: %04.0f / %.0f",
                     0.0, pitchListener.getMaxScore()));
@@ -1025,6 +1077,14 @@ public class Main extends Application {
                                 ? Color.web("#2bbf73")   // green = right note
                                 : Color.web("#ef6b6b"));  // red = wrong note
                     });
+                }
+
+                @Override
+                public void onFirstNoteDetected(double frequencyHz, double confidence,
+                                                long timestampNs) {
+                    // Runs on the mic thread: stamp the shared clock before the
+                    // listener scores this onset, then hand UI work to FX.
+                    onFirstNoteDetected(frequencyHz, confidence, timestampNs);
                 }
 
                 @Override
@@ -1074,12 +1134,16 @@ public class Main extends Application {
         if (micInput == null || !micInput.isRunning()) return;
         String takeMessage = null;
         if (takeRecorder != null && takeRecorder.isRecording()) {
-            Path take = takeRecorder.stopTake();
+            if (runState == RunState.ARMED) {
+                takeRecorder.cancelTake();
+            } else {
+                Path take = takeRecorder.stopTake();
+                if (take != null) {
+                    takeMessage = "Take saved to " + take;
+                }
+            }
             recIndicator.setVisible(false);
             recIndicator.setManaged(false);
-            if (take != null) {
-                takeMessage = "Take saved to " + take;
-            }
         }
         micInput.stop();
         updateMicButtons();
@@ -1094,6 +1158,22 @@ public class Main extends Application {
         return count;
     }
 
+    /** Create and start a metronome against the clock's current beat-1 stamp. */
+    private void createAndStartMetronome(int countInBeats) {
+        createAndStartMetronome(countInBeats, false);
+    }
+
+    /**
+     * @param immediateFirstBeat true for a first-note-triggered run: beat 1 must
+     *                           coincide with the note already played
+     */
+    private void createAndStartMetronome(int countInBeats, boolean immediateFirstBeat) {
+        metronome = new Metronome(tempoBpm, soundBox.getValue(), countInBeats, clock);
+        metronome.setBeatListener(this::onBeat);
+        metronome.setImmediateFirstBeat(immediateFirstBeat);
+        metronome.start();
+    }
+
     /**
      * Start a metronome whose beat 1 is also the origin of the shared clock.
      * Every consumer (click, count-in, cursor, scoring) therefore starts from
@@ -1101,10 +1181,8 @@ public class Main extends Application {
      */
     private void startMetronomeWithCountIn(int countInBeats) {
         clock.configure(tempoBpm, countInBeats);
-        metronome = new Metronome(tempoBpm, soundBox.getValue(), countInBeats, clock);
-        metronome.setBeatListener(this::onBeat);
         if (pitchListener != null) pitchListener.startPerformance();
-        metronome.start();
+        createAndStartMetronome(countInBeats);
     }
 
     private void startMetronome() {
@@ -1116,7 +1194,7 @@ public class Main extends Application {
     }
 
     private void stopMetronome() {
-        if (playing) {
+        if (runState != RunState.IDLE) {
             stopPlayThrough();
             return;
         }
@@ -1131,7 +1209,7 @@ public class Main extends Application {
     /** Called on every metronome beat; steps through notes when Play Through is active. */
     private void onBeat(int beatNumber) {
         Platform.runLater(() -> {
-            if (!playing || scheduledPlayback == null) return;
+            if (runState != RunState.RUNNING || scheduledPlayback == null) return;
             int totalCountIn = barsBefore * 4;
             if (beatNumber <= totalCountIn) {
                 statusLabel.setText("Count-in " + beatNumber + " / " + totalCountIn);
@@ -1144,7 +1222,7 @@ public class Main extends Application {
 
     /** One-click exercise: arm mic, metronome, count-in, cursor and scoring together. */
     private void startPlayThrough() {
-        if (playing) return;
+        if (runState != RunState.IDLE) return;
         if (expectedNotes.isEmpty()) {
             statusLabel.setText("Load a score first");
             return;
@@ -1160,7 +1238,7 @@ public class Main extends Application {
         int countInBeats = barsBefore * 4;
         startMetronomeWithCountIn(countInBeats);
 
-        playing = true;
+        runState = RunState.RUNNING;
         scheduledPlayback = new ScheduledPlayback(
                 expectedNotes, divisions, tempoBpm, sheetMusicView, barsBefore);
         scheduledPlayback.start();
@@ -1176,28 +1254,86 @@ public class Main extends Application {
             }
         }
 
-        playBtn.setDisable(true);
-        stopBtn.setDisable(false);
-        metroStartBtn.setDisable(true);
-        metroStopBtn.setDisable(true);
-        tempoBox.setDisable(true);
-        soundBox.setDisable(true);
-        countInBox.setDisable(true);
-        difficultyBox.setDisable(true);
-        micStartBtn.setDisable(true);
-        micStopBtn.setDisable(true);
-        tunerMicStartBtn.setDisable(true);
-        tunerMicStopBtn.setDisable(true);
-        micToggleBtn.setDisable(true);
+        setRunControlsDisabled(true);
 
         statusLabel.setText(countInBeats > 0
                 ? "Play-through armed \u2013 count-in " + barsBefore + " bars"
                 : "Play through \u2013 play along!");
     }
 
+    /**
+     * First-note start: stage the mic and recording, then wait for the player's
+     * first confident onset. No click, count-in or cursor runs until then.
+     */
+    private void armFirstNoteRun() {
+        if (runState != RunState.IDLE) return;
+        if (expectedNotes.isEmpty()) {
+            statusLabel.setText("Load a score first");
+            return;
+        }
+        if (metronome != null) {
+            metronome.stop();
+            metronome = null;
+        }
+        if (micInput == null || !micInput.isRunning()) {
+            startMic();
+        }
+        if (pitchListener != null) {
+            pitchListener.startPerformance();
+            pitchListener.setAwaitingFirstNote(true);
+        }
+        // Count-in is unavailable here; beat 1 must stay unset until the note
+        // arrives, so configure the clock without starting the metronome.
+        clock.configure(tempoBpm, 0);
+        runState = RunState.ARMED;
+        setRunControlsDisabled(true);
+
+        if (takeRecorder != null) {
+            try {
+                String takeName = takeRecorder.startTake();
+                recIndicator.setVisible(true);
+                recIndicator.setManaged(true);
+                statusLabel.setText("Recording " + takeName + " \u2013 play the first note to begin");
+            } catch (IOException | RuntimeException ex) {
+                statusLabel.setText("Could not start recording: " + ex.getMessage());
+            }
+        } else {
+            statusLabel.setText("Waiting for the first note to begin");
+        }
+    }
+
+    /** Called on the mic thread when the first onset of an armed run arrives. */
+    private void onFirstNoteDetected(double frequencyHz, double confidence, long timestampNs) {
+        if (runState != RunState.ARMED) return;
+        // Stamp beat 1 before the listener scores this onset. The metronome's
+        // first tick will call markBeatOneIfUnset and leave this stamp alone.
+        clock.markBeatOneIfUnset(timestampNs);
+        if (takeRecorder != null) {
+            long sinceStart = timestampNs - takeRecorder.getStartedNs();
+            takeRecorder.setTrimLeadNs(sinceStart - FIRST_NOTE_PRE_ROLL_NS);
+        }
+        Platform.runLater(this::beginFirstNoteRun);
+    }
+
+    /** Promote an armed run to RUNNING on the FX thread. */
+    private void beginFirstNoteRun() {
+        if (runState != RunState.ARMED) return;
+        runState = RunState.RUNNING;
+        // Keep the clock's trigger stamp: this creates the metronome without
+        // reconfiguring the clock or resetting the scorer. Beat 1 fires at once
+        // so the click and cursor line up with the note that triggered the run.
+        createAndStartMetronome(0, true);
+        scheduledPlayback = new ScheduledPlayback(
+                expectedNotes, divisions, tempoBpm, sheetMusicView, 0);
+        scheduledPlayback.start();
+        statusLabel.setText("Play through \u2013 play along!");
+    }
+
     private void stopPlayThrough() {
-        if (!playing) return;
-        playing = false;
+        if (runState == RunState.IDLE) return;
+        boolean wasArmed = runState == RunState.ARMED;
+        runState = RunState.IDLE;
+        if (pitchListener != null) pitchListener.setAwaitingFirstNote(false);
         if (scheduledPlayback != null) {
             scheduledPlayback.stop();
             scheduledPlayback = null;
@@ -1207,26 +1343,28 @@ public class Main extends Application {
             metronome = null;
         }
 
-        playBtn.setDisable(false);
-        stopBtn.setDisable(true);
-        metroStartBtn.setDisable(false);
-        metroStopBtn.setDisable(true);
-        tempoBox.setDisable(false);
-        soundBox.setDisable(false);
-        countInBox.setDisable(false);
-        difficultyBox.setDisable(false);
+        setRunControlsDisabled(false);
         updateMicButtons();
-        micToggleBtn.setDisable(false);
 
         sheetMusicView.setCursorQuarters(0);
-        statusLabel.setText("Play-through stopped");
+        if (wasArmed) {
+            statusLabel.setText("First-note start cancelled");
+        } else {
+            statusLabel.setText("Play-through stopped");
+        }
 
         if (takeRecorder != null && takeRecorder.isRecording()) {
-            Path take = takeRecorder.stopTake();
-            recIndicator.setVisible(false);
-            recIndicator.setManaged(false);
-            if (take != null) {
-                statusLabel.setText("Take saved to " + take);
+            if (wasArmed) {
+                takeRecorder.cancelTake();
+                recIndicator.setVisible(false);
+                recIndicator.setManaged(false);
+            } else {
+                Path take = takeRecorder.stopTake();
+                recIndicator.setVisible(false);
+                recIndicator.setManaged(false);
+                if (take != null) {
+                    statusLabel.setText("Take saved to " + take);
+                }
             }
         }
     }

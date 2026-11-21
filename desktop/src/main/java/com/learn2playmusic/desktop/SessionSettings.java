@@ -26,7 +26,7 @@ import java.util.Set;
  */
 public final class SessionSettings {
 
-    public enum Mode { GUIDED, FREE, TUNER }
+    public enum Mode { GUIDED, FREE, FIRST_NOTE, TUNER }
 
     public enum TempoSource { AUTO, MANUAL }
 
@@ -151,7 +151,8 @@ public final class SessionSettings {
         if (hasCliOverride(key)) return;
         switch (key) {
             case KEY_SCORE -> { if (scorePath != null) p.setProperty(key, scorePath); }
-            case KEY_MODE -> p.setProperty(key, mode.name().toLowerCase(Locale.ROOT));
+            case KEY_MODE -> p.setProperty(key,
+                    mode.name().replace('_', '-').toLowerCase(Locale.ROOT));
             case KEY_METRO_SOUND -> p.setProperty(key, metronomeSound.name());
             case KEY_DIFFICULTY -> p.setProperty(key, difficulty.name());
             case KEY_MIC_DEVICE -> p.setProperty(key, micDevice);
@@ -251,8 +252,10 @@ public final class SessionSettings {
     }
 
     private static <E extends Enum<E>> E parseEnum(Class<E> type, String value) {
+        String normalized = value.trim().replace('-', '_').replace(' ', '_')
+                .toUpperCase(Locale.ROOT);
         try {
-            return Enum.valueOf(type, value.toUpperCase(Locale.ROOT));
+            return Enum.valueOf(type, normalized);
         } catch (IllegalArgumentException ex) {
             throw new IllegalArgumentException("Invalid " + type.getSimpleName() + ": " + value);
         }
@@ -339,6 +342,10 @@ public final class SessionSettings {
     public void setManualBpm(double manualBpm) { this.manualBpm = manualBpm; }
     public Metronome.Sound getMetronomeSound() { return metronomeSound; }
     public int getCountInBars() { return countInBars; }
+    /** Count-in is meaningless when the score starts on the player's first note. */
+    public boolean isCountInAvailable() { return mode != Mode.FIRST_NOTE; }
+    /** Effective count-in for the active mode; the saved value is left untouched. */
+    public int effectiveCountInBars() { return isCountInAvailable() ? countInBars : 0; }
     public Difficulty getDifficulty() { return difficulty; }
     public int getPitchCents() { return pitchCents; }
     public int getTimingMs() { return timingMs; }

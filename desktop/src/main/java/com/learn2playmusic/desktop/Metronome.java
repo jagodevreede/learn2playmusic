@@ -45,6 +45,7 @@ public class Metronome {
     private ScheduledExecutorService scheduler;
     private final AtomicInteger beatCount = new AtomicInteger(0);
     private volatile boolean running = false;
+    private volatile boolean immediateFirstBeat = false;
     private BeatListener beatListener;
 
     /** Callback fired on every metronome beat. */
@@ -166,14 +167,14 @@ public class Metronome {
                     int beat = beatCount.incrementAndGet();
                     long nowNs = System.nanoTime();
                     if (clock != null && beat == 1) {
-                        clock.markBeatOne(nowNs);
+                        clock.markBeatOneIfUnset(nowNs);
                     }
                     writeClick(beat);
                     if (beatListener != null) {
                         beatListener.onBeat(beat);
                     }
                 }
-            }, periodMs, periodMs, TimeUnit.MILLISECONDS);
+            }, immediateFirstBeat ? 0 : periodMs, periodMs, TimeUnit.MILLISECONDS);
 
         } catch (Exception e) {
             running = false;
@@ -211,6 +212,15 @@ public class Metronome {
 
     public void setBeatListener(BeatListener listener) {
         this.beatListener = listener;
+    }
+
+    /**
+     * Fire beat 1 as soon as {@link #start()} is called instead of after one
+     * period. Used when a run is triggered by a note the player already played:
+     * the click, cursor and clock must all begin at that onset.
+     */
+    public void setImmediateFirstBeat(boolean immediate) {
+        this.immediateFirstBeat = immediate;
     }
 
     public boolean isRunning() {

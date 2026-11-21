@@ -36,6 +36,8 @@ public final class TakeRecorder {
     private int lastTakeNumber;
     private Path activeWav;
     private String activeFileName;
+    private long startedNs;
+    private long trimLeadNs;
     private Future<?> lastEncoding;
     private int savedCount;
 
@@ -65,7 +67,39 @@ public final class TakeRecorder {
         }
         activeWav = wav;
         activeFileName = baseName + "-" + (++lastTakeNumber) + ".mp3";
+        startedNs = System.nanoTime();
+        trimLeadNs = 0;
         return activeFileName;
+    }
+
+    /** Monotonic time at which the current take was staged. */
+    public synchronized long getStartedNs() {
+        return startedNs;
+    }
+
+    /**
+     * Tell the encoder how much leading silence to drop. The caller already
+     * subtracted a small pre-roll so the note attack is preserved.
+     */
+    public synchronized void setTrimLeadNs(long trimLeadNs) {
+        this.trimLeadNs = Math.max(0, trimLeadNs);
+    }
+
+    /** Discard a take that was armed but never triggered (no MP3 is written). */
+    public synchronized void cancelTake() {
+        if (activeWav == null) return;
+        Path wav = mic.stopRecording();
+        activeWav = null;
+        activeFileName = null;
+        trimLeadNs = 0;
+        if (lastTakeNumber > 0) lastTakeNumber--;  // keep take numbers contiguous
+        if (wav != null) {
+            try {
+                Files.deleteIfExists(wav);
+            } catch (IOException ignored) {
+                // A leftover temp WAV is harmless.
+            }
+        }
     }
 
     /**
@@ -79,9 +113,11 @@ public final class TakeRecorder {
         Path target = outputDir.resolve(activeFileName);
         activeWav = null;
         activeFileName = null;
+        long trim = trimLeadNs;
+        trimLeadNs = 0;
         savedCount++;
         if (wav == null) return target;
-        lastEncoding = encoder.submit(() -> encodeAndClean(wav, target));
+        lastEncoding = encoder.submit(() -> encodeAndClean(wav, target, trim));
         return target;
     }
 
@@ -111,9 +147,9 @@ public final class TakeRecorder {
         }
     }
 
-    private void encodeAndClean(Path wav, Path target) {
+    private void encodeAndClean(Path wav, Path target, long trimLeadNs) {
         try {
-            Mp3Converter.encode(wav, target);
+            Mp3Converter.encode(wav, target, trimLeadNs);
             Files.deleteIfExists(wav);
             System.out.println("Saved take to " + target);
         } catch (Exception ex) {
