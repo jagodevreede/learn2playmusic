@@ -15,8 +15,8 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
 - **Recording**: Save each play-through as a numbered MP3 take (mic only)
 
 ## Setup
-- Java 25+ (Zulu 25.0.3) and Maven 3.10+
-- Run `mvn -q compile -pl desktop` to build
+- Java 21+ (built and tested with Zulu 25.0.3) and Maven 3.10+
+- Run `mvn -q install` from the repo root to build both modules and install `core` for the desktop module
 - Launch with `mvn -q exec:java -pl desktop -Dexec.mainClass=com.learn2playmusic.desktop.Main`
 
 ## Usage
