@@ -1084,7 +1084,7 @@ public class Main extends Application {
                                                 long timestampNs) {
                     // Runs on the mic thread: stamp the shared clock before the
                     // listener scores this onset, then hand UI work to FX.
-                    onFirstNoteDetected(frequencyHz, confidence, timestampNs);
+                    Main.this.onFirstNoteDetected(frequencyHz, confidence, timestampNs);
                 }
 
                 @Override
@@ -1216,7 +1216,10 @@ public class Main extends Application {
             } else if (beatNumber == totalCountIn + 1) {
                 statusLabel.setText("Play through \u2013 play along!");
             }
-            scheduledPlayback.onBeat(beatNumber);
+            // Easy judges pitch only, so don't mark notes as "due" on a metronome
+            // beat; the green/red result colors still follow the player's notes.
+            scheduledPlayback.onBeat(beatNumber,
+                    difficultyBox.getValue() != Difficulty.EASY);
         });
     }
 
