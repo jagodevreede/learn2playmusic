@@ -50,6 +50,7 @@ class MusicPieceScoringIntegrationTest {
     private static final String BACH = "the b on sax.mxl";
     private static final String BumblebeeMxl =
             "flight-of-the-bumblebee-nikolai-rimsky-korsakov-saxophone-Baritone_Saxophone_first_part.mxl";
+    private static final String PompMxl = "Pomp and Circumstance no1.mxl";
 
     /**
      * One MusicXML + MP3 pair with its expected values. {@code perfect} means
@@ -68,7 +69,11 @@ class MusicPieceScoringIntegrationTest {
                 Arguments.of(new PieceCase(BACH, "the b on sax.mp3", 16, 80.0, -21.0, 80.0, true)),
                 Arguments.of(new PieceCase(BumblebeeMxl,
                         "flight-of-the-bumblebee-nikolai-rimsky-korsakov-saxophone-Baritone_Saxophone_first_part.mp3",
-                        128, 144.0, -21.0, 500.0, true)));
+                        128, 144.0, -21.0, 500.0, true)),
+                // A direct export of the score: all 41 pitched notes are right
+                // and the 4 rests are observed as silence, so it reaches the cap.
+                Arguments.of(new PieceCase(PompMxl, "Pomp and Circumstance no1.mp3",
+                        45, 120.0, -21.0, 225.0, true)));
     }
 
     private static File fixture(String name) throws Exception {
@@ -145,7 +150,8 @@ class MusicPieceScoringIntegrationTest {
 
         assertThat(result.maxPossibleScore).isEqualTo(cap, offset(0.01));
         assertThat(result.finalScore).as("decoded recording score")
-                .isGreaterThanOrEqualTo(pieceCase.minEasyScore()).isLessThanOrEqualTo(cap);
+                .isGreaterThan(pieceCase.minEasyScore() - 0.01) // allow float rounding at the cap
+                .isLessThanOrEqualTo(cap);
         if (pieceCase.perfect()) {
             assertThat(result.finalScore).isEqualTo(cap, offset(0.01));
             assertThat(result.streakLength).isEqualTo(score.getNotes().size());

@@ -153,7 +153,8 @@ public final class ScoringEngine {
      *
      * @param score the parsed score containing expected notes and tempo.
      * @param detectedNotes parallel {detectedMs, detectedMidiNote} pairs;
-     *   use -1 for a missed note.
+     *   use -1 for a missed note. Rests need no detection: {-1, -1} counts as
+     *   an observed rest (full credit), a note during a rest counts as a miss.
      */
     public static ScoreResult evaluatePerformance(Score score, int[][] detectedNotes,
                                                   Difficulty difficulty) {
@@ -182,6 +183,19 @@ public final class ScoringEngine {
             int detectedMs = detectedNotes[i][0];
             int detectedMidiNote = detectedNotes[i][1];
             Note expected = expectedNotes.get(i);
+
+            if (expected.isRest) {
+                // A rest asks for silence: no detection during it means it was
+                // observed correctly. Rests keep the streak alive so a clean
+                // performance (e.g. an MP3 exported from the score) can reach
+                // the cap. A detected note during a rest is a mistake.
+                boolean observed = detectedMidiNote < 0;
+                ScoredNote scored = new ScoredNote(expected, detectedMs, detectedMidiNote,
+                        0, 0, observed, observed, observed, observed, observed ? 1.0 : 0.0);
+                results[i] = scored;
+                tracker.add(scored);
+                continue;
+            }
 
             int pitchCentsDeviation;
             int timingMsDeviation;

@@ -58,6 +58,42 @@ public class ScoreEvaluationTest {
     }
 
     @Test
+    void observedRestsKeepTheStreakAndReachCap() {
+        List<Note> notes = new ArrayList<>();
+        notes.add(new Note(60, 261.626, 0, 4, false, 1, "quarter", "C", 0, 4));
+        notes.add(new Note(-1, 0, 4, 8, true, 1, "quarter", "", 0, -1));
+        notes.add(new Note(62, 293.665, 8, 12, false, 1, "quarter", "D", 0, 4));
+        List<Measure> measures = new ArrayList<>();
+        measures.add(new Measure(1, notes));
+        Score score = new Score(4, measures, notes, 60.0, "Test");
+
+        int[][] detectedNotes = {{0, 60}, {-1, -1}, {2000, 62}};
+
+        ScoreResult result = ScoringEngine.evaluatePerformance(score, detectedNotes, Difficulty.EASY);
+        assertTrue(result.notes[1].wasCorrect, "silence during a rest is correct");
+        assertEquals(ScoringEngine.maxScore(Difficulty.EASY, 3), result.finalScore, 0.01);
+        assertEquals(3, result.streakLength);
+    }
+
+    @Test
+    void notePlayedDuringRestIsAMiss() {
+        List<Note> notes = new ArrayList<>();
+        notes.add(new Note(60, 261.626, 0, 4, false, 1, "quarter", "C", 0, 4));
+        notes.add(new Note(-1, 0, 4, 8, true, 1, "quarter", "", 0, -1));
+        notes.add(new Note(62, 293.665, 8, 12, false, 1, "quarter", "D", 0, 4));
+        List<Measure> measures = new ArrayList<>();
+        measures.add(new Measure(1, notes));
+        Score score = new Score(4, measures, notes, 60.0, "Test");
+
+        int[][] detectedNotes = {{0, 60}, {1000, 60}, {2000, 62}};
+
+        ScoreResult result = ScoringEngine.evaluatePerformance(score, detectedNotes, Difficulty.EASY);
+        assertFalse(result.notes[1].wasCorrect, "playing during a rest is a miss");
+        assertTrue(result.finalScore < ScoringEngine.maxScore(Difficulty.EASY, 3));
+        assertEquals(1, result.streakLength, "the rest breaks the streak");
+    }
+
+    @Test
     void halfScoreOneOfTwoCorrect() {
         List<Note> notes = new ArrayList<>();
         notes.add(new Note(60, 261.626, 0, 4, false, 1, "quarter", "C", 0, 4));
