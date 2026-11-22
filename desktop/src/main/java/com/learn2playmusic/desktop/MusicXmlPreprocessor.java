@@ -36,6 +36,7 @@ final class MusicXmlPreprocessor {
                 new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
 
         applyTitle(doc, title);
+        removeInstrumentNames(doc);
         removeEditorialWords(doc);
         addMetronome(doc, tempoBpm);
 
@@ -79,6 +80,21 @@ final class MusicXmlPreprocessor {
             work.appendChild(workTitle);
         }
         workTitle.setTextContent(title);
+    }
+
+    /**
+     * Clear the part name/abbreviation so the engraver doesn't print an instrument
+     * label at the start of every system (which reads as "on every bar"). The
+     * source files already set {@code print-object="no"} on these, but
+     * Sheetmusic4J ignores that attribute and draws the label anyway.
+     */
+    private static void removeInstrumentNames(org.w3c.dom.Document doc) {
+        for (String tag : new String[] { "part-name", "part-abbreviation" }) {
+            org.w3c.dom.NodeList nodes = doc.getElementsByTagName(tag);
+            for (int i = 0; i < nodes.getLength(); i++) {
+                nodes.item(i).setTextContent("");
+            }
+        }
     }
 
     /** Drop long prose directions - they are notes, not tempo/expression marks. */
