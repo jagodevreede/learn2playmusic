@@ -25,7 +25,7 @@ public class ScheduledPlayback {
 
     private final List<Note> expectedNotes;
     private final int divisions;
-    private final SheetMusicView sheetMusicView;
+    private final PlaybackSheetView sheetMusicView;
     private final double tempoBpm;
 
     private final int barsBefore;   // count-in bars (0 = none)
@@ -43,7 +43,7 @@ public class ScheduledPlayback {
     private volatile int playbackBeat = 0;    // beats elapsed since stepping began (1-based)
 
     public ScheduledPlayback(List<Note> expectedNotes, int divisions,
-                             double tempoBpm, SheetMusicView sheetMusicView,
+                             double tempoBpm, PlaybackSheetView sheetMusicView,
                              int barsBefore) {
         this.expectedNotes = new ArrayList<>(expectedNotes);
         this.divisions = divisions;
@@ -91,8 +91,14 @@ public class ScheduledPlayback {
         }
     }
 
-    /** Called by the metronome on every beat. Handles count-down then note stepping. */
-    public void onBeat(int beatNumber) {
+    /**
+     * Called by the metronome on every beat. Handles count-down then note stepping.
+     *
+     * @param highlightNotes whether to show the beat-driven "play this now" markers.
+     *                       Easy mode passes false: timing is not judged there, so
+     *                       a marker tied to the metronome would be misleading.
+     */
+    public void onBeat(int beatNumber, boolean highlightNotes) {
         if (!running) return;
 
         // ---- Count-down phase -------------------------------------------
@@ -135,7 +141,7 @@ public class ScheduledPlayback {
         // reserved for per-note scoring feedback from PitchProcessorListener.
         // Clear only our own previous markers so scored colors survive.
         clearPlaybackHighlights();
-        if (!notesThisBeat.isEmpty()) {
+        if (highlightNotes && !notesThisBeat.isEmpty()) {
             List<NoteAnchor> anchors = sheetMusicView.getSoundingAnchors();
             for (Note note : notesThisBeat) {
                 double onsetQuarters = note.startTick / (double) divisions;

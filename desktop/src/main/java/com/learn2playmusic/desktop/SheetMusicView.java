@@ -29,7 +29,7 @@ import java.util.Map;
  * onto its internal canvas and exposes playback-timeline + note-highlight APIs for the
  * game loop.
  */
-public class SheetMusicView {
+public class SheetMusicView implements PlaybackSheetView {
 
     /** Keep the played note this far down the visible area (leaves room to read ahead). */
     private static final double FOLLOW_POSITION = 0.35;
