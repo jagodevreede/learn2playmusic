@@ -92,6 +92,16 @@ class CliOptionsTest {
     }
 
     @Test
+    void micGainOptionIsParsed() {
+        CliOptions cli = CliOptions.parse(new String[]{"--mic-gain", "-9"});
+        assertFalse(cli.hasErrors());
+        SessionSettings s = SessionSettings.defaults();
+        cli.applyTo(s);
+        assertEquals(-9.0, s.getMicGainDb());
+        assertTrue(s.hasCliOverride(SessionSettings.KEY_MIC_GAIN));
+    }
+
+    @Test
     void reportsUnknownOptionsAndMissingValues() {
         CliOptions cli = CliOptions.parse(new String[]{"--bogus", "--tempo"});
         assertTrue(cli.hasErrors());

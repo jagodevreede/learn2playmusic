@@ -30,6 +30,7 @@ class SessionSettingsTest {
         assertTrue(s.isRemember());
         assertFalse(s.isRecord());
         assertEquals("", s.getRecordDir());
+        assertEquals(0.0, s.getMicGainDb());
     }
 
     @Test
@@ -45,6 +46,7 @@ class SessionSettingsTest {
         s.applyValue(SessionSettings.KEY_ZOOM, "180");
         s.applyValue(SessionSettings.KEY_RECORD, "true");
         s.applyValue(SessionSettings.KEY_RECORD_DIR, "/tmp/takes");
+        s.applyValue(SessionSettings.KEY_MIC_GAIN, "-9");
         s.rememberScore("/tmp/example.mxl");
         s.save(file);
 
@@ -60,6 +62,7 @@ class SessionSettingsTest {
         assertEquals(180, loaded.getZoomPercent());
         assertTrue(loaded.isRecord());
         assertEquals("/tmp/takes", loaded.getRecordDir());
+        assertEquals(-9.0, loaded.getMicGainDb());
         assertEquals("/tmp/example.mxl", loaded.getScorePath());
         assertEquals(1, loaded.getRecentScores().size());
     }

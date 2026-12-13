@@ -50,12 +50,19 @@ class TakeRecorderTest {
         Mp3Converter.encode(wav, mp3);
 
         assertTrue(Files.size(mp3) > 100, "MP3 should contain encoded frames");
-        byte[] header = new byte[2];
+        byte[] header = new byte[4];
         try (var in = Files.newInputStream(mp3)) {
-            assertEquals(2, in.read(header));
+            assertEquals(4, in.read(header));
         }
         assertEquals(0xFF, header[0] & 0xFF, "MPEG frame sync byte");
         assertEquals(0xE0, header[1] & 0xE0, "MPEG frame sync bits");
+        // Audacity 2.4 rejects a first frame with mode-extension bits set
+        // unless joint stereo, even though jump3r emits 0b10 there for mono.
+        int channelMode = (header[3] & 0xFF) & 0xC0;
+        int modeExtension = (header[3] & 0xFF) & 0x30;
+        assertTrue(channelMode == 0x40 || modeExtension == 0,
+                "first frame must pass Audacity's MP3 frame check, got header byte 3 = "
+                        + Integer.toHexString(header[3] & 0xFF));
     }
 
     @Test

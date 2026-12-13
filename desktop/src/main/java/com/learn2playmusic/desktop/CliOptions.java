@@ -21,7 +21,7 @@ public final class CliOptions {
             SessionSettings.KEY_DIFFICULTY, SessionSettings.KEY_PITCH_CENTS,
             SessionSettings.KEY_TIMING_MS, SessionSettings.KEY_MIC_DEVICE,
             SessionSettings.KEY_REF_PITCH, SessionSettings.KEY_THEME, SessionSettings.KEY_ZOOM,
-            SessionSettings.KEY_RECORD_DIR);
+            SessionSettings.KEY_RECORD_DIR, SessionSettings.KEY_MIC_GAIN);
 
     private static final Set<String> BOOLEAN_KEYS = Set.of(
             SessionSettings.KEY_START_MIC, SessionSettings.KEY_START_CLICK,
@@ -152,6 +152,7 @@ public final class CliOptions {
                   --pitch-cents <n>         Pitch window (placeholder until scoring is wired)
                   --timing-ms <n>           Timing window (placeholder until scoring is wired)
                   --mic-device <name>       Input device (placeholder until device selection is wired)
+                  --mic-gain <dB>           Software gain trim after capture, -24..+12 dB (default: 0)
                   --ref-pitch <hz>          Tuner reference pitch 400-500 (default: 440)
 
                 Appearance & persistence

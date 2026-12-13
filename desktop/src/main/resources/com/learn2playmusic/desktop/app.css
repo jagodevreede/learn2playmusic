@@ -369,6 +369,14 @@
     -fx-font-size: 11px;
 }
 
+.gain-slider .axis {
+    -fx-tick-label-fill: #83878b;
+}
+
+.gain-slider .thumb {
+    -fx-background-color: #d9dbdd;
+}
+
 /* ---------- Sheet music: white page on a dark stage ---------- */
 
 .sheet-stage {

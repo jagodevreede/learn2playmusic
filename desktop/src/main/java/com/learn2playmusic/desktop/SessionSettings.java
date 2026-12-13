@@ -51,6 +51,12 @@ public final class SessionSettings {
     public static final String KEY_REMEMBER = "remember";
     public static final String KEY_RECORD = "record";
     public static final String KEY_RECORD_DIR = "record-dir";
+    public static final String KEY_MIC_GAIN = "mic-gain";
+
+    /** Software input gain range (dB) for the tuner mic-volume slider. */
+    public static final double MIC_GAIN_MIN_DB = -24.0;
+    public static final double MIC_GAIN_MAX_DB = 12.0;
+    public static final double MIC_GAIN_DEFAULT_DB = 0.0;
 
     private static final int MAX_RECENT_SCORES = 5;
 
@@ -81,6 +87,8 @@ public final class SessionSettings {
     private boolean record = false;
     /** Last folder used for recorded takes; empty means "ask again next session". */
     private String recordDir = "";
+    /** Software gain trim in dB after capture (default 0 dB; set via --mic-gain). The tuner slider drives the macOS system input volume instead. */
+    private double micGainDb = MIC_GAIN_DEFAULT_DB;
 
     /** Keys currently overridden by CLI args (never written back to disk). */
     private final Set<String> cliOverrides = new LinkedHashSet<>();
@@ -139,6 +147,9 @@ public final class SessionSettings {
         if (!hasCliOverride(KEY_RECORD_DIR)) {
             p.setProperty(KEY_RECORD_DIR, recordDir);
         }
+        if (!hasCliOverride(KEY_MIC_GAIN)) {
+            p.setProperty(KEY_MIC_GAIN, trimNumber(micGainDb));
+        }
 
         Path parent = path.toAbsolutePath().getParent();
         if (parent != null) Files.createDirectories(parent);
@@ -191,6 +202,7 @@ public final class SessionSettings {
         remember = d.remember;
         record = d.record;
         recordDir = d.recordDir;
+        micGainDb = d.micGainDb;
         cliOverrides.clear();
     }
 
@@ -247,6 +259,8 @@ public final class SessionSettings {
             case KEY_REMEMBER -> remember = parseBoolean(value);
             case KEY_RECORD -> record = parseBoolean(value);
             case KEY_RECORD_DIR -> recordDir = value;
+            case KEY_MIC_GAIN -> micGainDb = parseDouble(value,
+                    MIC_GAIN_MIN_DB, MIC_GAIN_MAX_DB, "mic-gain");
             default -> throw new IllegalArgumentException("Unknown setting: " + key);
         }
     }
@@ -362,4 +376,6 @@ public final class SessionSettings {
     public void setRecord(boolean record) { this.record = record; }
     public String getRecordDir() { return recordDir; }
     public void setRecordDir(String recordDir) { this.recordDir = recordDir; }
+    public double getMicGainDb() { return micGainDb; }
+    public void setMicGainDb(double micGainDb) { this.micGainDb = micGainDb; }
 }

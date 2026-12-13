@@ -175,8 +175,16 @@ public class Main extends Application {
 
         // One shared mic feed: the practice scorer and the tuner both listen to it.
         micInput = new MicInput();
+        // The tuner slider drives the macOS system input volume, which is
+        // where clipping happens. The software gain is pinned to 0 dB
+        // unless --mic-gain was passed explicitly for this launch: values
+        // saved by the old in-app slider (e.g. -21 dB) must not silently
+        // attenuate on top of the system volume and starve pitch detection.
+        micInput.setGainDb(settings.hasCliOverride(SessionSettings.KEY_MIC_GAIN)
+                ? settings.getMicGainDb() : 0.0);
         tunerView = new TunerView();
         micInput.addListener(tunerView);
+        micInput.addLevelListener(tunerView);
 
         fileChooser = new FileChooser();
         fileChooser.setTitle("Select MusicXML file");
@@ -863,6 +871,8 @@ public class Main extends Application {
         if (cli != null) cli.overrides.clear();
         saveSettings();
         syncPanelFromSettings();
+        if (micInput != null) micInput.setGainDb(settings.getMicGainDb());
+        if (tunerView != null) tunerView.refreshSystemVolume();
         startupView.setStatus("Settings reset to defaults");
     }
 

@@ -4,17 +4,25 @@ import be.tarsos.dsp.AudioDispatcher;
 import be.tarsos.dsp.AudioEvent;
 import be.tarsos.dsp.AudioProcessor;
 import be.tarsos.dsp.io.jvm.AudioDispatcherFactory;
-import be.tarsos.dsp.io.jvm.WaveformWriter;
 import be.tarsos.dsp.pitch.PitchProcessor;
 import be.tarsos.dsp.pitch.PitchDetectionHandler;
 import be.tarsos.dsp.pitch.PitchDetectionResult;
 
+import javax.sound.sampled.AudioFileFormat;
 import javax.sound.sampled.AudioFormat;
+import javax.sound.sampled.AudioInputStream;
+import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.LineUnavailableException;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 /**
  * Captures microphone audio and detects pitch for saxophone.
@@ -29,10 +37,21 @@ public class MicInput {
     /** Consecutive unpitched frames before {@link PitchListener#onSilence()} fires. */
     private static final int SILENCE_FRAMES = 5;
 
+    static final int SAMPLE_RATE = 44100;
+    /** Dispatcher/YIN buffer; the two must match or YIN sees only a slice of each event. */
+    static final int BUFFER_SIZE = 1024;
+    static final int OVERLAP = 512;
+    /** PCM format of the staged WAV a take is recorded to (16-bit little-endian). */
+    static final AudioFormat PCM_FORMAT = new AudioFormat(44100.0f, 16, 1, true, false);
+    /** Raw mic samples at/above this magnitude are clipped at the ADC. */
+    static final float CLIP_THRESHOLD = 0.999f;
+
     private AudioDispatcher dispatcher;
     private PitchProcessor pitchProcessor;
     private RecordingProcessor recorder;
+    private final GainLevelProcessor gainProcessor = new GainLevelProcessor(this::notifyLevel);
     private final List<PitchListener> listeners = new CopyOnWriteArrayList<>();
+    private final List<LevelListener> levelListeners = new CopyOnWriteArrayList<>();
     private final AtomicBoolean running = new AtomicBoolean(false);
 
     private volatile int unpitchedFrames = 0;
@@ -52,6 +71,16 @@ public class MicInput {
         void onSilence();
     }
 
+    /** One input-level reading, taken after the software gain has been applied. */
+    public record Level(double peakDbfs, boolean inputClipping) {
+    }
+
+    /** Callback for live input levels (the tuner gauge); called on the mic thread. */
+    @FunctionalInterface
+    public interface LevelListener {
+        void onLevel(Level level);
+    }
+
     /** Start microphone capture */
     public void start() {
         if (running.get()) return;
@@ -59,8 +88,16 @@ public class MicInput {
         silenceNotified = true;
 
         try {
-            // Create dispatcher with default microphone
-            dispatcher = AudioDispatcherFactory.fromDefaultMicrophone(44100, 1024);
+            // Three-arg overload is (sampleRate, bufferSize, overlap). The
+            // two-arg overload is (bufferSize, overlap), so passing
+            // (44100, 1024) there made 1-second events whose first 512
+            // samples were the only ones YIN ever saw.
+            dispatcher = AudioDispatcherFactory.fromDefaultMicrophone(
+                    SAMPLE_RATE, BUFFER_SIZE, OVERLAP);
+
+            // Gain/level first, so pitch detection and any recording both
+            // see the dialled-in signal.
+            dispatcher.addAudioProcessor(gainProcessor);
 
             // Create pitch processor (YIN algorithm) with callback
             pitchProcessor = new PitchProcessor(PitchProcessor.PitchEstimationAlgorithm.YIN,
@@ -69,6 +106,7 @@ public class MicInput {
                 public void handlePitch(PitchDetectionResult pitchDetectionResult, AudioEvent audioEvent) {
                     float pitch = pitchDetectionResult.getPitch();
                     boolean pitched = pitchDetectionResult.isPitched() && pitch > 0;
+
 
                     if (pitched) {
                         unpitchedFrames = 0;
@@ -114,9 +152,11 @@ public class MicInput {
         if (recorder != null) {
             throw new IllegalStateException("A recording is already in progress");
         }
-        // Matches AudioDispatcherFactory.fromDefaultMicrophone(44100, 1024).
-        AudioFormat format = new AudioFormat(44100.0f, 16, 1, true, false);
-        recorder = new RecordingProcessor(wavFile, new WaveformWriter(format, wavFile.toString()));
+        try {
+            recorder = new RecordingProcessor(wavFile);
+        } catch (IOException ex) {
+            throw new UncheckedIOException("Could not stage recording to " + wavFile, ex);
+        }
         dispatcher.addAudioProcessor(recorder);
     }
 
@@ -158,6 +198,47 @@ public class MicInput {
         listeners.add(listener);
     }
 
+    /** Add a listener for live input levels (called on the mic thread). */
+    public void addLevelListener(LevelListener listener) {
+        levelListeners.add(listener);
+    }
+
+    private void notifyLevel(Level level) {
+        for (LevelListener listener : levelListeners) {
+            listener.onLevel(level);
+        }
+    }
+
+    /**
+     * Set the software input gain in decibels, clamped to
+     * {@link SessionSettings#MIC_GAIN_MIN_DB}..{@link SessionSettings#MIC_GAIN_MAX_DB}.
+     * Applied to the float samples before pitch detection and recording.
+     * Note this cannot undo clipping that already happened at the mic/ADC:
+     * {@link Level#inputClipping()} reports that separately.
+     */
+    public void setGainDb(double gainDb) {
+        gainProcessor.setGainDb(gainDb);
+    }
+
+    public double getGainDb() {
+        return gainProcessor.getGainDb();
+    }
+
+    static double clampGainDb(double gainDb) {
+        return Math.max(SessionSettings.MIC_GAIN_MIN_DB,
+                Math.min(SessionSettings.MIC_GAIN_MAX_DB, gainDb));
+    }
+
+    static double gainDbToLinear(double gainDb) {
+        return Math.pow(10.0, clampGainDb(gainDb) / 20.0);
+    }
+
+    /** Peak level in dBFS; silence floors at -96 dB instead of -infinity. */
+    static double linearToDbfs(double linear) {
+        if (linear <= 0.0) return -96.0;
+        return Math.max(-96.0, 20.0 * Math.log10(linear));
+    }
+
     /** Remove a listener */
     public void removeListener(PitchListener listener) {
         listeners.remove(listener);
@@ -168,24 +249,125 @@ public class MicInput {
         return running.get();
     }
 
-    /** Serializes a buffer write with the finalization done on stop. */
-    private static final class RecordingProcessor implements AudioProcessor {
-        private final Path wavFile;
-        private final WaveformWriter writer;
+    /**
+     * Applies the software gain in place and reports the resulting peak
+     * level (plus whether the raw input was already clipping). Must sit
+     * first in the chain so pitch detection and the recorder both see the
+     * gained samples.
+     */
+    static final class GainLevelProcessor implements AudioProcessor {
+        private final Consumer<Level> levelConsumer;
+        private volatile double gainLinear = 1.0;
 
-        RecordingProcessor(Path wavFile, WaveformWriter writer) {
+        GainLevelProcessor(Consumer<Level> levelConsumer) {
+            this.levelConsumer = levelConsumer;
+        }
+
+        void setGainDb(double gainDb) {
+            gainLinear = gainDbToLinear(gainDb);
+        }
+
+        double getGainDb() {
+            return 20.0 * Math.log10(gainLinear);
+        }
+
+        double getGainLinear() {
+            return gainLinear;
+        }
+
+        @Override
+        public boolean process(AudioEvent audioEvent) {
+            float[] buffer = audioEvent.getFloatBuffer();
+            if (buffer == null || buffer.length == 0) return true;
+            // The dispatcher slides the buffer by (length - overlap) each
+            // event, so the head samples were already gained when they were
+            // new in the previous event. Gaining the whole buffer would
+            // apply the gain twice there and put an amplitude step in the
+            // middle of YIN's window. Only the new samples are gained (and
+            // measured) here, mirroring RecordingProcessor.
+            int from = Math.min(audioEvent.getOverlap(), buffer.length);
+            double gain = gainLinear;
+            double rawPeak = 0.0;
+            double gainedPeak = 0.0;
+            for (int i = from; i < buffer.length; i++) {
+                rawPeak = Math.max(rawPeak, Math.abs(buffer[i]));
+                buffer[i] *= gain;
+                gainedPeak = Math.max(gainedPeak, Math.abs(buffer[i]));
+            }
+            levelConsumer.accept(new Level(linearToDbfs(gainedPeak), rawPeak >= CLIP_THRESHOLD));
+            return true;
+        }
+
+        @Override
+        public void processingFinished() {
+        }
+    }
+
+    /**
+     * Writes the (already gained) float samples as 16-bit little-endian PCM
+     * WAV. This deliberately does not use TarsosDSP's WaveformWriter: that
+     * writes the dispatcher's raw line bytes, which are big-endian, under
+     * whatever header format it is given -- declaring little-endian there
+     * byte-swapped every sample and turned takes into full-level noise.
+     * Converting from the float buffer avoids any byte-order assumptions.
+     * Serializes buffer writes with the finalization done on stop.
+     */
+    static final class RecordingProcessor implements AudioProcessor {
+        private final Path wavFile;
+        private final Path rawFile;
+        private OutputStream rawOut;
+        private boolean finished;
+
+        RecordingProcessor(Path wavFile) throws IOException {
             this.wavFile = wavFile;
-            this.writer = writer;
+            this.rawFile = Files.createTempFile("learn2playmusic-take-", ".raw");
+            this.rawOut = Files.newOutputStream(rawFile);
         }
 
         @Override
         public synchronized boolean process(AudioEvent audioEvent) {
-            return writer.process(audioEvent);
+            if (finished) return false;
+            float[] buffer = audioEvent.getFloatBuffer();
+            if (buffer == null) return true;
+            // Consecutive events overlap; skip the repeated head samples.
+            int from = Math.min(audioEvent.getOverlap(), buffer.length);
+            byte[] pcm = new byte[(buffer.length - from) * 2];
+            for (int i = from; i < buffer.length; i++) {
+                int sample = Math.max(-32768, Math.min(32767,
+                        Math.round(buffer[i] * 32767f)));
+                int at = (i - from) * 2;
+                pcm[at] = (byte) sample;
+                pcm[at + 1] = (byte) (sample >> 8);
+            }
+            try {
+                rawOut.write(pcm);
+            } catch (IOException ex) {
+                System.err.println("Could not write recording staging file: " + ex.getMessage());
+            }
+            return true;
         }
 
         @Override
         public synchronized void processingFinished() {
-            writer.processingFinished();
+            if (finished) return;
+            finished = true;
+            try {
+                rawOut.close();
+                long frames = Files.size(rawFile) / 2;
+                try (InputStream in = Files.newInputStream(rawFile);
+                     OutputStream out = Files.newOutputStream(wavFile)) {
+                    AudioSystem.write(new AudioInputStream(in, PCM_FORMAT, frames),
+                            AudioFileFormat.Type.WAVE, out);
+                }
+            } catch (IOException ex) {
+                System.err.println("Could not finalize recording " + wavFile + ": " + ex.getMessage());
+            } finally {
+                try {
+                    Files.deleteIfExists(rawFile);
+                } catch (IOException ignored) {
+                    // A leftover temp file is harmless.
+                }
+            }
         }
     }
 }

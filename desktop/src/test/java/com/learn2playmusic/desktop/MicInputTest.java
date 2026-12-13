@@ -1,0 +1,107 @@
+package com.learn2playmusic.desktop;
+
+import be.tarsos.dsp.AudioEvent;
+import be.tarsos.dsp.io.TarsosDSPAudioFormat;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import javax.sound.sampled.AudioFormat;
+import javax.sound.sampled.AudioInputStream;
+import javax.sound.sampled.AudioSystem;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class MicInputTest {
+
+    @TempDir
+    Path tempDir;
+
+    private static AudioEvent event(float[] samples, int overlap) {
+        AudioEvent event = new AudioEvent(
+                new TarsosDSPAudioFormat(44100, 16, 1, true, true));
+        event.setFloatBuffer(samples);
+        event.setOverlap(overlap);
+        return event;
+    }
+
+    @Test
+    void gainProcessorScalesSamplesAndReportsLevel() {
+        List<MicInput.Level> levels = new ArrayList<>();
+        MicInput.GainLevelProcessor processor = new MicInput.GainLevelProcessor(levels::add);
+        processor.setGainDb(-20.0 * Math.log10(2.0)); // halve the signal
+
+        float[] samples = {0.4f, -0.2f, 0.1f};
+        assertTrue(processor.process(event(samples, 0)));
+
+        double expectedPeak = -20.0 * Math.log10(5.0); // halving doubles the peak
+        assertEquals(expectedPeak, levels.get(0).peakDbfs(), 1e-3);
+        assertEquals(1, levels.size());
+        assertFalse(levels.get(0).inputClipping());
+    }
+
+    @Test
+    void gainProcessorFlagsRawClippingBeforeGain() {
+        List<MicInput.Level> levels = new ArrayList<>();
+        MicInput.GainLevelProcessor processor = new MicInput.GainLevelProcessor(levels::add);
+        processor.setGainDb(-12); // turning it down must not hide the clipping
+
+        processor.process(event(new float[]{1.0f, -0.5f}, 0));
+
+        assertTrue(levels.get(0).inputClipping());
+        assertEquals(-12.0, levels.get(0).peakDbfs(), 1e-3);
+    }
+
+    @Test
+    void gainProcessorSkipsOverlappedHeadSamples() {
+        List<MicInput.Level> levels = new ArrayList<>();
+        MicInput.GainLevelProcessor processor = new MicInput.GainLevelProcessor(levels::add);
+        processor.setGainDb(-20.0 * Math.log10(2.0)); // halve the signal
+
+        // First two samples are the overlap with the previous event (already
+        // gained then) — including a clipped value that must not re-trigger.
+        float[] samples = {1.0f, 1.0f, 0.4f, -0.2f};
+        assertTrue(processor.process(event(samples, 2)));
+
+        assertEquals(1.0f, samples[0], 1e-6);
+        assertEquals(1.0f, samples[1], 1e-6);
+        assertEquals(0.2f, samples[2], 1e-6);
+        assertEquals(-0.1f, samples[3], 1e-6);
+        assertEquals(20.0 * Math.log10(0.2), levels.get(0).peakDbfs(), 1e-3);
+        assertFalse(levels.get(0).inputClipping());
+    }
+
+    @Test
+    void gainConversionClampsToTheSliderRange() {
+        assertEquals(Math.pow(10.0, SessionSettings.MIC_GAIN_MAX_DB / 20.0),
+                MicInput.gainDbToLinear(99), 1e-9);
+        assertEquals(Math.pow(10.0, SessionSettings.MIC_GAIN_MIN_DB / 20.0),
+                MicInput.gainDbToLinear(-99), 1e-9);
+        assertEquals(-96.0, MicInput.linearToDbfs(0.0));
+        assertEquals(0.0, MicInput.linearToDbfs(1.0), 1e-9);
+    }
+
+    @Test
+    void recordingWritesLittleEndianSamplesSkippingOverlap() throws Exception {
+        Path wav = tempDir.resolve("take.wav");
+        MicInput.RecordingProcessor recorder = new MicInput.RecordingProcessor(wav);
+
+        float[] samples = {0.9f, -0.9f, -0.5f, 0.25f, 0.0f};
+        assertTrue(recorder.process(event(samples, 2)));
+        recorder.processingFinished();
+
+        try (AudioInputStream in = AudioSystem.getAudioInputStream(wav.toFile())) {
+            AudioFormat format = in.getFormat();
+            assertEquals(44100.0f, format.getSampleRate());
+            assertEquals(16, format.getSampleSizeInBits());
+            assertFalse(format.isBigEndian());
+            byte[] pcm = in.readAllBytes();
+            assertEquals(6, pcm.length);
+            assertEquals(-16383, (short) ((pcm[1] << 8) | (pcm[0] & 0xFF)));
+            assertEquals(8192, (short) ((pcm[3] << 8) | (pcm[2] & 0xFF)));
+            assertEquals(0, (short) ((pcm[5] << 8) | (pcm[4] & 0xFF)));
+        }
+    }
+}
