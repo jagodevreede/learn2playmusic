@@ -2,6 +2,7 @@ package com.learn2playmusic.desktop;
 
 import javafx.application.Platform;
 import javafx.geometry.Pos;
+import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.Slider;
 import javafx.scene.control.Tooltip;
@@ -14,11 +15,15 @@ import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
 import javafx.util.StringConverter;
 
+import java.util.function.Consumer;
+
 /**
  * Chromatic tuner screen.
  *
  * <p>Listens to the shared {@link MicInput}, finds the closest equal-tempered
  * note for each detected pitch, and shows how many cents sharp/flat it is.
+ * The note shown is the written pitch for the selected instrument (see
+ * {@link TransposingInstrument}); the frequency readout stays concert pitch.
  * Also hosts the mic-volume slider and live input gauge. The slider drives
  * the macOS system input volume (see {@link SystemInputVolume}) so the level
  * is dialled in before the ADC, where clipping happens — a purely
@@ -26,11 +31,6 @@ import javafx.util.StringConverter;
  * All updates are throttled and marshalled onto the JavaFX thread.
  */
 public class TunerView extends VBox implements MicInput.PitchListener, MicInput.LevelListener {
-
-    private static final String[] NOTE_NAMES = {
-            "C", "C\u266F", "D", "D\u266F", "E", "F",
-            "F\u266F", "G", "G\u266F", "A", "A\u266F", "B"
-    };
 
     private static final String GREEN = "#5cdb8a";
     private static final String AMBER = "#e0ad4a";
@@ -58,6 +58,13 @@ public class TunerView extends VBox implements MicInput.PitchListener, MicInput.
     private final Rectangle levelFill = new Rectangle(0, 12, Color.web("#414548"));
     /** macOS system input volume, 0-100%. Position is synced from the OS. */
     private final Slider micSlider = new Slider(0, 100, 50);
+    private final ChoiceBox<TransposingInstrument> instrumentBox = new ChoiceBox<>();
+    private final Consumer<TransposingInstrument> onInstrumentChanged;
+
+    /** Instrument whose written pitch is displayed instead of concert pitch. */
+    private TransposingInstrument instrument;
+    /** True while the dropdown is set programmatically; suppresses the callback. */
+    private boolean syncingInstrument = false;
 
     /** Whether the system input volume could be read (macOS + osascript). */
     private boolean systemInputAvailable = SystemInputVolume.isAvailable();
@@ -71,8 +78,17 @@ public class TunerView extends VBox implements MicInput.PitchListener, MicInput.
     private String shownNote = "";
     private double shownCents = 0;
     private double shownPeakDb = -96.0;
+    /** Last detected concert note, kept so an instrument change can re-render it. */
+    private int lastConcertMidi = -1;
+    private double lastCents = 0;
+    private double lastFreqHz = 0;
 
-    public TunerView() {
+    public TunerView(TransposingInstrument initialInstrument,
+                     Consumer<TransposingInstrument> onInstrumentChanged) {
+        this.instrument = initialInstrument != null
+                ? initialInstrument : TransposingInstrument.DEFAULT;
+        this.onInstrumentChanged = onInstrumentChanged != null
+                ? onInstrumentChanged : chosen -> { };
         getStyleClass().add("tuner-screen");
         setAlignment(Pos.CENTER);
 
@@ -151,6 +167,39 @@ public class TunerView extends VBox implements MicInput.PitchListener, MicInput.
             SystemInputVolume.setPercentAsync(percent);
         });
 
+        // Instrument dropdown: the note is shown as written for this
+        // instrument (transposed up from the detected concert pitch).
+        instrumentBox.getItems().addAll(TransposingInstrument.values());
+        instrumentBox.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(TransposingInstrument value) {
+                return value == null ? "" : value.displayName();
+            }
+
+            @Override
+            public TransposingInstrument fromString(String string) {
+                for (TransposingInstrument candidate : TransposingInstrument.values()) {
+                    if (candidate.displayName().equalsIgnoreCase(string)) return candidate;
+                }
+                return TransposingInstrument.DEFAULT;
+            }
+        });
+        instrumentBox.setValue(instrument);
+        instrumentBox.setPrefWidth(260);
+        Tooltip.install(instrumentBox, new Tooltip(
+                "Shows the written note for this instrument"));
+        instrumentBox.getSelectionModel().selectedItemProperty().addListener(
+                (obs, oldValue, newValue) -> {
+                    if (syncingInstrument || newValue == null) return;
+                    instrument = newValue;
+                    onInstrumentChanged.accept(newValue);
+                    rerenderLastNote();
+                });
+
+        HBox instrumentRow = new HBox(10,
+                label("Instrument", "tuner-hint"), instrumentBox);
+        instrumentRow.setAlignment(Pos.CENTER_LEFT);
+
         HBox volumeRow = new HBox(10,
                 label("Mic volume", "tuner-hint"), micSlider, percentLabel);
         volumeRow.setAlignment(Pos.CENTER_LEFT);
@@ -158,7 +207,7 @@ public class TunerView extends VBox implements MicInput.PitchListener, MicInput.
         VBox card = new VBox(14,
                 label("A4 = 440 Hz  \u00B7  EQUAL TEMPERAMENT", "tuner-hint"),
                 noteLabel, centsLabel, freqLabel, meter, ticks, statusLabel,
-                levelMeter, levelLabel, volumeRow);
+                levelMeter, levelLabel, instrumentRow, volumeRow);
         card.getStyleClass().add("tuner-card");
         card.setAlignment(Pos.CENTER);
         card.setMaxWidth(Region.USE_PREF_SIZE);
@@ -206,9 +255,13 @@ public class TunerView extends VBox implements MicInput.PitchListener, MicInput.
         double midiFloat = 69.0 + 12.0 * (Math.log(frequencyHz / 440.0) / Math.log(2.0));
         int nearest = (int) Math.round(midiFloat);
         double cents = (midiFloat - nearest) * 100.0;
-        String name = NOTE_NAMES[Math.floorMod(nearest, NOTE_NAMES.length)] + (nearest / 12 - 1);
+        lastConcertMidi = nearest;
+        lastCents = cents;
+        lastFreqHz = frequencyHz;
 
-        Platform.runLater(() -> apply(name, cents, frequencyHz));
+        // Show the written pitch for the selected instrument; the cents
+        // deviation and the frequency readout stay at concert pitch.
+        Platform.runLater(() -> apply(instrument.displayNoteName(nearest), cents, frequencyHz));
     }
 
     @Override
@@ -226,6 +279,26 @@ public class TunerView extends VBox implements MicInput.PitchListener, MicInput.
         lastLevelRequestMs = now;
         if (level.inputClipping()) clipHoldUntilMs = now + CLIP_HOLD_MS;
         Platform.runLater(() -> applyLevel(level));
+    }
+
+    /** Set the displayed instrument without firing the change callback (settings reset). */
+    public void setInstrument(TransposingInstrument newInstrument) {
+        if (newInstrument == null) return;
+        instrument = newInstrument;
+        syncingInstrument = true;
+        try {
+            instrumentBox.setValue(newInstrument);
+        } finally {
+            syncingInstrument = false;
+        }
+        rerenderLastNote();
+    }
+
+    /** Re-render the currently shown note under the (new) instrument's transposition. */
+    private void rerenderLastNote() {
+        if (lastConcertMidi >= 0 && lastFreqHz > 0) {
+            apply(instrument.displayNoteName(lastConcertMidi), lastCents, lastFreqHz);
+        }
     }
 
     /**
@@ -321,6 +394,8 @@ public class TunerView extends VBox implements MicInput.PitchListener, MicInput.
         needle.setFill(Color.web("#414548"));
         needle.setTranslateX(0);
         shownPeakDb = -96.0;
+        lastConcertMidi = -1;
+        lastFreqHz = 0;
         clipHoldUntilMs = 0;
         levelFill.setWidth(0);
         levelFill.setFill(Color.web("#414548"));

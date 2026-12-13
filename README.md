@@ -95,7 +95,9 @@ the tuner). The microphone starts automatically at launch. The tuner
 uses the same microphone input, finds the closest equal-tempered note (A4 = 440 Hz),
 and shows the cents deviation on a ±50 ¢ meter: green = in tune (±5 ¢),
 amber = close (±25 ¢), red = off. Stop/Start controls remain in the tuner footer.
-Scoring is paused while the tuner is open. The **Mic volume** slider drives
+Scoring is paused while the tuner is open. The note is shown as written for
+the instrument picked in the dropdown (Baritone Saxophone by default;
+`--tuner-instrument` on the CLI), while the Hz readout stays at concert pitch. The **Mic volume** slider drives
 the macOS system input volume (the Sound settings slider), so the level is
 set before the microphone itself clips — the gauge warns in red when it
 still does. It is left as set when the app quits and affects other apps.

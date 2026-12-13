@@ -102,6 +102,16 @@ class CliOptionsTest {
     }
 
     @Test
+    void tunerInstrumentOptionIsParsed() {
+        CliOptions cli = CliOptions.parse(new String[]{"--tuner-instrument", "alto-sax"});
+        assertFalse(cli.hasErrors());
+        SessionSettings s = SessionSettings.defaults();
+        cli.applyTo(s);
+        assertEquals(TransposingInstrument.ALTO_SAX, s.getTunerInstrument());
+        assertTrue(s.hasCliOverride(SessionSettings.KEY_TUNER_INSTRUMENT));
+    }
+
+    @Test
     void reportsUnknownOptionsAndMissingValues() {
         CliOptions cli = CliOptions.parse(new String[]{"--bogus", "--tempo"});
         assertTrue(cli.hasErrors());

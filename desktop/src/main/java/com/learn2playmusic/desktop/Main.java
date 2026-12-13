@@ -182,7 +182,7 @@ public class Main extends Application {
         // attenuate on top of the system volume and starve pitch detection.
         micInput.setGainDb(settings.hasCliOverride(SessionSettings.KEY_MIC_GAIN)
                 ? settings.getMicGainDb() : 0.0);
-        tunerView = new TunerView();
+        tunerView = new TunerView(settings.getTunerInstrument(), this::onTunerInstrumentChanged);
         micInput.addListener(tunerView);
         micInput.addLevelListener(tunerView);
 
@@ -799,6 +799,13 @@ public class Main extends Application {
         updateTempoLabel();
     }
 
+    /** Persist a tuner instrument change (also clears any CLI override). */
+    private void onTunerInstrumentChanged(TransposingInstrument instrument) {
+        settings.applyValue(SessionSettings.KEY_TUNER_INSTRUMENT, instrument.key());
+        settings.clearCliOverride(SessionSettings.KEY_TUNER_INSTRUMENT);
+        saveSettings();
+    }
+
     /** Persist settings unless disabled for this launch or by the user. */
     private void saveSettings() {
         if (cli != null && cli.noSave) return;
@@ -873,6 +880,7 @@ public class Main extends Application {
         syncPanelFromSettings();
         if (micInput != null) micInput.setGainDb(settings.getMicGainDb());
         if (tunerView != null) tunerView.refreshSystemVolume();
+        if (tunerView != null) tunerView.setInstrument(settings.getTunerInstrument());
         startupView.setStatus("Settings reset to defaults");
     }
 

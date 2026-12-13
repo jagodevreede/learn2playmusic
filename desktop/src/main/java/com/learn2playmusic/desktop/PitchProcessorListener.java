@@ -19,6 +19,13 @@ import java.util.concurrent.atomic.AtomicInteger;
  * the same pitch can trigger again. Rests are skipped — they demand silence and
  * are not judged. All timing comes from the shared {@link PlaybackClock}, so the
  * count-in and manual tempo apply here as well as to the visual play-through.
+ * <p>
+ * An onset is only judged once the pitch has held roughly steady for
+ * {@link #STABILITY_WINDOW_NS}: YIN frames heard while sliding between notes
+ * (legato/glissando) must not consume the next expected note. A stable pitch
+ * exactly an octave away from the last accepted note is also ignored (YIN
+ * frequently flips to the octave mid-note when the fundamental is weak),
+ * unless that octave pitch is the next expected note.
  */
 public class PitchProcessorListener implements MicInput.PitchListener {
 
@@ -49,6 +56,15 @@ public class PitchProcessorListener implements MicInput.PitchListener {
     /** A change of at least this many cents counts as a new note even without silence. */
     private static final double PITCH_CHANGE_CENTS = 60.0;
 
+    /** How long a candidate pitch must hold steady before it is judged as an onset. */
+    private static final long STABILITY_WINDOW_NS = 35_000_000L;
+
+    /** Candidate frames further than this from the candidate's first frame restart the window. */
+    private static final double STABILITY_TOLERANCE_CENTS = 50.0;
+
+    /** A gap between pitched frames larger than this abandons the current candidate. */
+    private static final long MAX_CANDIDATE_GAP_NS = 100_000_000L;
+
     private final List<Note> expectedNotes = new ArrayList<>();
     private final int divisions;
     private final AtomicInteger noteIndex = new AtomicInteger(0);
@@ -59,6 +75,14 @@ public class PitchProcessorListener implements MicInput.PitchListener {
     private volatile double lastFrequencyHz = 0;
     private volatile boolean noteActive = false;
     private volatile int acceptedCount = 0;
+
+    // Stability-gate candidate: a possible onset whose pitch has not yet held
+    // steady long enough to be judged. Guarded by `synchronized` on the
+    // listener methods (mic thread vs UI thread resets).
+    private long candidateStartNs = 0;
+    private long candidateLastNs = 0;
+    private double candidateAnchorHz = 0;
+    private final List<Double> candidateFrequencies = new ArrayList<>();
 
     private volatile ScoreTracker tracker;
     private UiCallback uiCallback;
@@ -90,18 +114,20 @@ public class PitchProcessorListener implements MicInput.PitchListener {
     }
 
     /** Enable/disable scoring (used when switching to the tuner screen). */
-    public void setEnabled(boolean enabled) {
+    public synchronized void setEnabled(boolean enabled) {
         this.enabled = enabled;
         if (!enabled) {
             noteActive = false;
+            clearCandidate();
         }
     }
 
     /** Arm first-note start; the next confident onset triggers the run. */
-    public void setAwaitingFirstNote(boolean awaiting) {
+    public synchronized void setAwaitingFirstNote(boolean awaiting) {
         this.awaitingFirstNote = awaiting;
         if (awaiting) {
             noteActive = false;
+            clearCandidate();
         }
     }
 
@@ -116,11 +142,12 @@ public class PitchProcessorListener implements MicInput.PitchListener {
     }
 
     /** Reset the judgement state for a new performance. */
-    public void startPerformance() {
+    public synchronized void startPerformance() {
         this.lastAcceptedNs = 0;
         this.hasAccepted = false;
         this.lastFrequencyHz = 0;
         this.noteActive = false;
+        clearCandidate();
         this.acceptedCount = 0;
         this.noteIndex.set(0);
         this.tracker = new ScoreTracker(expectedNotes.size(), difficulty);
@@ -131,28 +158,68 @@ public class PitchProcessorListener implements MicInput.PitchListener {
     }
 
     @Override
-    public void onPitchDetected(double frequencyHz, double confidence, long timestampNs) {
+    public synchronized void onPitchDetected(double frequencyHz, double confidence, long timestampNs) {
         if (!enabled) return;
 
         // Ignore unpitched / low-confidence frames (breath noise, silence).
         // Treat them as a release so the same note can be played again.
         if (!isPitched(confidence) || frequencyHz <= 0) {
             noteActive = false;
+            clearCandidate();
             return;
         }
 
         // Onset detection: either the player released between notes, or the
         // pitch moved far enough to be a new note (slurred/legato passage).
-        boolean newOnset = !noteActive;
-        if (!newOnset && lastFrequencyHz > 0) {
-            double cents = 1200.0 * Math.log(frequencyHz / lastFrequencyHz) / Math.log(2.0);
-            newOnset = Math.abs(cents) >= PITCH_CHANGE_CENTS;
+        boolean potentialOnset = !noteActive;
+        if (!potentialOnset && lastFrequencyHz > 0) {
+            potentialOnset = Math.abs(centsBetween(frequencyHz, lastFrequencyHz))
+                    >= PITCH_CHANGE_CENTS;
         }
-        if (!newOnset) return;
+        if (!potentialOnset) {
+            clearCandidate();
+            return;
+        }
+
+        // Stability gate: collect frames while the pitch stays near the
+        // candidate's first frame. Sliding between notes keeps restarting
+        // the window, so only a settled pitch is ever judged — and it is
+        // judged at its median frequency, timestamped when it first appeared.
+        boolean candidateLive = candidateAnchorHz > 0
+                && timestampNs >= candidateStartNs
+                && (timestampNs - candidateLastNs) <= MAX_CANDIDATE_GAP_NS;
+        if (!candidateLive
+                || Math.abs(centsBetween(frequencyHz, candidateAnchorHz))
+                        > STABILITY_TOLERANCE_CENTS) {
+            startCandidate(frequencyHz, timestampNs);
+            return;
+        }
+        candidateFrequencies.add(frequencyHz);
+        candidateLastNs = timestampNs;
+        if (candidateFrequencies.size() < 2
+                || (timestampNs - candidateStartNs) < STABILITY_WINDOW_NS) {
+            return;
+        }
+
+        double medianHz = median(candidateFrequencies);
+        long onsetNs = candidateStartNs;
+        clearCandidate();
+
+        // Octave guard: YIN often flips to the octave mid-note when the
+        // fundamental is weak. Such a jump from the last accepted note is
+        // not a new onset — unless the octave pitch is the next expected
+        // note (a genuine octave leap in the score).
+        if (hasAccepted && lastFrequencyHz > 0
+                && isOctaveJump(medianHz, lastFrequencyHz)
+                && !matchesExpected(medianHz)) {
+            return;
+        }
 
         // Debounce every accepted onset, correct or not — otherwise holding a
         // wrong note would burn through the whole score in milliseconds.
-        if (hasAccepted && (timestampNs - lastAcceptedNs) < MIN_ONSET_GAP_NS) {
+        // Compared onset-to-onset, so a too-fast candidate is dropped but a
+        // following stable candidate can still be accepted.
+        if (hasAccepted && (onsetNs - lastAcceptedNs) < MIN_ONSET_GAP_NS) {
             return;
         }
 
@@ -160,15 +227,62 @@ public class PitchProcessorListener implements MicInput.PitchListener {
             // Flip first so a second YIN frame for the same note cannot re-trigger.
             awaitingFirstNote = false;
             if (uiCallback != null) {
-                uiCallback.onFirstNoteDetected(frequencyHz, confidence, timestampNs);
+                uiCallback.onFirstNoteDetected(medianHz, confidence, onsetNs);
             }
             // The callback stamps the clock before we get here. Force zero
             // timing deviation so detection latency never penalises this note.
-            acceptOnset(frequencyHz, timestampNs, true);
+            acceptOnset(medianHz, onsetNs, true);
             return;
         }
 
-        acceptOnset(frequencyHz, timestampNs, false);
+        acceptOnset(medianHz, onsetNs, false);
+    }
+
+    private void startCandidate(double frequencyHz, long timestampNs) {
+        candidateAnchorHz = frequencyHz;
+        candidateStartNs = timestampNs;
+        candidateLastNs = timestampNs;
+        candidateFrequencies.clear();
+        candidateFrequencies.add(frequencyHz);
+    }
+
+    private void clearCandidate() {
+        candidateAnchorHz = 0;
+        candidateStartNs = 0;
+        candidateLastNs = 0;
+        candidateFrequencies.clear();
+    }
+
+    /** True when {@code frequencyHz} sits ~an octave from {@code referenceHz}. */
+    private static boolean isOctaveJump(double frequencyHz, double referenceHz) {
+        return Math.abs(Math.abs(centsBetween(frequencyHz, referenceHz)) - 1200.0)
+                <= STABILITY_TOLERANCE_CENTS;
+    }
+
+    /** True when {@code frequencyHz} matches the next expected note's pitch. */
+    private boolean matchesExpected(double frequencyHz) {
+        int idx = noteIndex.get();
+        if (idx < 0 || idx >= expectedNotes.size()) return false;
+        Note expected = expectedNotes.get(idx);
+        if (expected.frequency > 0) {
+            return Math.abs(centsBetween(frequencyHz, expected.frequency))
+                    <= STABILITY_TOLERANCE_CENTS;
+        }
+        return expected.midiNote >= 0
+                && noteFromFrequency(frequencyHz) == expected.midiNote;
+    }
+
+    private static double centsBetween(double frequencyHz, double referenceHz) {
+        return 1200.0 * Math.log(frequencyHz / referenceHz) / Math.log(2.0);
+    }
+
+    private static double median(List<Double> values) {
+        List<Double> sorted = new ArrayList<>(values);
+        sorted.sort(Double::compareTo);
+        int mid = sorted.size() / 2;
+        return sorted.size() % 2 == 1
+                ? sorted.get(mid)
+                : 0.5 * (sorted.get(mid - 1) + sorted.get(mid));
     }
 
     /** Judge one accepted onset against the next expected note. */
@@ -262,10 +376,11 @@ public class PitchProcessorListener implements MicInput.PitchListener {
     }
 
     @Override
-    public void onSilence() {
+    public synchronized void onSilence() {
         // A real release: the next onset can be accepted immediately, even if
         // two fast consecutive notes are closer than the debounce window.
         noteActive = false;
         hasAccepted = false;
+        clearCandidate();
     }
 }

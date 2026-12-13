@@ -31,6 +31,7 @@ class SessionSettingsTest {
         assertFalse(s.isRecord());
         assertEquals("", s.getRecordDir());
         assertEquals(0.0, s.getMicGainDb());
+        assertEquals(TransposingInstrument.BARITONE_SAX, s.getTunerInstrument());
     }
 
     @Test
@@ -47,6 +48,7 @@ class SessionSettingsTest {
         s.applyValue(SessionSettings.KEY_RECORD, "true");
         s.applyValue(SessionSettings.KEY_RECORD_DIR, "/tmp/takes");
         s.applyValue(SessionSettings.KEY_MIC_GAIN, "-9");
+        s.applyValue(SessionSettings.KEY_TUNER_INSTRUMENT, "tenor-sax");
         s.rememberScore("/tmp/example.mxl");
         s.save(file);
 
@@ -63,6 +65,7 @@ class SessionSettingsTest {
         assertTrue(loaded.isRecord());
         assertEquals("/tmp/takes", loaded.getRecordDir());
         assertEquals(-9.0, loaded.getMicGainDb());
+        assertEquals(TransposingInstrument.TENOR_SAX, loaded.getTunerInstrument());
         assertEquals("/tmp/example.mxl", loaded.getScorePath());
         assertEquals(1, loaded.getRecentScores().size());
     }
@@ -116,11 +119,13 @@ class SessionSettingsTest {
         SessionSettings s = SessionSettings.defaults();
         s.applyValue(SessionSettings.KEY_DIFFICULTY, "hard");
         s.rememberScore("/tmp/score.mxl");
+        s.applyValue(SessionSettings.KEY_TUNER_INSTRUMENT, "alto-sax");
         s.markCliOverride(SessionSettings.KEY_DIFFICULTY);
         s.save(file);
 
         s.resetToDefaults();
         assertEquals(Difficulty.EASY, s.getDifficulty());
+        assertEquals(TransposingInstrument.BARITONE_SAX, s.getTunerInstrument());
         assertNull(s.getScorePath());
         assertTrue(s.getRecentScores().isEmpty());
         assertFalse(s.hasCliOverride(SessionSettings.KEY_DIFFICULTY));

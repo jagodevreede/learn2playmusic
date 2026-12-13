@@ -52,6 +52,7 @@ public final class SessionSettings {
     public static final String KEY_RECORD = "record";
     public static final String KEY_RECORD_DIR = "record-dir";
     public static final String KEY_MIC_GAIN = "mic-gain";
+    public static final String KEY_TUNER_INSTRUMENT = "tuner-instrument";
 
     /** Software input gain range (dB) for the tuner mic-volume slider. */
     public static final double MIC_GAIN_MIN_DB = -24.0;
@@ -89,6 +90,8 @@ public final class SessionSettings {
     private String recordDir = "";
     /** Software gain trim in dB after capture (default 0 dB; set via --mic-gain). The tuner slider drives the macOS system input volume instead. */
     private double micGainDb = MIC_GAIN_DEFAULT_DB;
+    /** Instrument whose written pitch the tuner displays (baritone sax by default). */
+    private TransposingInstrument tunerInstrument = TransposingInstrument.DEFAULT;
 
     /** Keys currently overridden by CLI args (never written back to disk). */
     private final Set<String> cliOverrides = new LinkedHashSet<>();
@@ -138,6 +141,7 @@ public final class SessionSettings {
         put(p, KEY_MIC_DEVICE);
         p.setProperty(KEY_REF_PITCH, trimNumber(referencePitchHz));
         put(p, KEY_THEME);
+        put(p, KEY_TUNER_INSTRUMENT);
         p.setProperty(KEY_ZOOM, fitWidth ? "fit" : Integer.toString(zoomPercent));
         p.setProperty(KEY_FEEDBACK, Boolean.toString(showFeedback));
         p.setProperty(KEY_REMEMBER, Boolean.toString(remember));
@@ -168,6 +172,7 @@ public final class SessionSettings {
             case KEY_DIFFICULTY -> p.setProperty(key, difficulty.name());
             case KEY_MIC_DEVICE -> p.setProperty(key, micDevice);
             case KEY_THEME -> p.setProperty(key, theme.name().toLowerCase(Locale.ROOT));
+            case KEY_TUNER_INSTRUMENT -> p.setProperty(key, tunerInstrument.key());
             default -> { }
         }
     }
@@ -203,6 +208,7 @@ public final class SessionSettings {
         record = d.record;
         recordDir = d.recordDir;
         micGainDb = d.micGainDb;
+        tunerInstrument = d.tunerInstrument;
         cliOverrides.clear();
     }
 
@@ -261,6 +267,8 @@ public final class SessionSettings {
             case KEY_RECORD_DIR -> recordDir = value;
             case KEY_MIC_GAIN -> micGainDb = parseDouble(value,
                     MIC_GAIN_MIN_DB, MIC_GAIN_MAX_DB, "mic-gain");
+            case KEY_TUNER_INSTRUMENT ->
+                    tunerInstrument = parseEnum(TransposingInstrument.class, value);
             default -> throw new IllegalArgumentException("Unknown setting: " + key);
         }
     }
@@ -378,4 +386,6 @@ public final class SessionSettings {
     public void setRecordDir(String recordDir) { this.recordDir = recordDir; }
     public double getMicGainDb() { return micGainDb; }
     public void setMicGainDb(double micGainDb) { this.micGainDb = micGainDb; }
+    public TransposingInstrument getTunerInstrument() { return tunerInstrument; }
+    public void setTunerInstrument(TransposingInstrument tunerInstrument) { this.tunerInstrument = tunerInstrument; }
 }
