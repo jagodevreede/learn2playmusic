@@ -343,6 +343,11 @@ public class PitchProcessorListener implements MicInput.PitchListener {
         }
     }
 
+    /** Running score points for this performance (used in take file names). */
+    public synchronized double getScore() {
+        return tracker == null ? 0.0 : tracker.getScore();
+    }
+
     /** Highest attainable score for this score and difficulty. */
     public double getMaxScore() {
         return tracker == null ? 0.0 : tracker.getMaxScore();

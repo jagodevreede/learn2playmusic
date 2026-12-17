@@ -20,10 +20,17 @@ import java.util.Set;
  * <p>
  * Highlighting uses the sheetmusic4j {@link NoteAnchor} elements from the
  * rendered timeline, matched to our expected notes by onset position.
+ * <p>
+ * On Easy ({@link #setCursorFollowsPlayedNotes(boolean)}) timing is not
+ * judged, so beats neither highlight notes nor move the cursor; the cursor
+ * instead steps past each note as the player actually plays it
+ * ({@link #onNotePlayed(int)}).
  */
 public class ScheduledPlayback {
 
     private final List<Note> expectedNotes;
+    /** Pitched notes only, in score order — the index space of {@link #onNotePlayed(int)}. */
+    private final List<Note> pitchedNotes = new ArrayList<>();
     private final int divisions;
     private final PlaybackSheetView sheetMusicView;
     private final double tempoBpm;
@@ -33,6 +40,8 @@ public class ScheduledPlayback {
 
     private volatile boolean running = false;
     private int currentNoteIndex = 0;
+    /** Easy mode: beats leave the cursor alone; played notes step it forward. */
+    private boolean cursorFollowsPlayedNotes = false;
 
     /** Highlights owned by the play-through cursor (never overwrites scored colors). */
     private final Set<MusicElement> playbackHighlights = new HashSet<>();
@@ -46,6 +55,9 @@ public class ScheduledPlayback {
                              double tempoBpm, PlaybackSheetView sheetMusicView,
                              int barsBefore) {
         this.expectedNotes = new ArrayList<>(expectedNotes);
+        for (Note note : expectedNotes) {
+            if (!note.isRest) pitchedNotes.add(note);
+        }
         this.divisions = divisions;
         this.tempoBpm = tempoBpm;
         this.sheetMusicView = sheetMusicView;
@@ -92,13 +104,24 @@ public class ScheduledPlayback {
     }
 
     /**
+     * Choose how the cursor advances. Set for Easy mode, where the cursor
+     * must stay on the current note until the player plays the next one
+     * instead of sweeping along with the metronome.
+     */
+    public void setCursorFollowsPlayedNotes(boolean followsPlayedNotes) {
+        this.cursorFollowsPlayedNotes = followsPlayedNotes;
+    }
+
+    /**
      * Called by the metronome on every beat. Handles count-down then note stepping.
      *
-     * @param highlightNotes whether to show the beat-driven "play this now" markers.
-     *                       Easy mode passes false: timing is not judged there, so
-     *                       a marker tied to the metronome would be misleading.
+     * @param beatDriven whether beats drive the visuals (the "play this now"
+     *                   markers and the cursor). Easy mode passes false:
+     *                   timing is not judged there, so beat-tied visuals
+     *                   would be misleading — the cursor follows played
+     *                   notes instead (see {@link #onNotePlayed(int)}).
      */
-    public void onBeat(int beatNumber, boolean highlightNotes) {
+    public void onBeat(int beatNumber, boolean beatDriven) {
         if (!running) return;
 
         // ---- Count-down phase -------------------------------------------
@@ -141,7 +164,7 @@ public class ScheduledPlayback {
         // reserved for per-note scoring feedback from PitchProcessorListener.
         // Clear only our own previous markers so scored colors survive.
         clearPlaybackHighlights();
-        if (highlightNotes && !notesThisBeat.isEmpty()) {
+        if (beatDriven && !notesThisBeat.isEmpty()) {
             List<NoteAnchor> anchors = sheetMusicView.getSoundingAnchors();
             for (Note note : notesThisBeat) {
                 double onsetQuarters = note.startTick / (double) divisions;
@@ -158,22 +181,40 @@ public class ScheduledPlayback {
             }
         }
 
-        // Advance cursor to the end of the last note on this beat
+        // Advance cursor to the end of the last note on this beat. On Easy
+        // (beatDriven = false) the cursor stays exactly where the last
+        // played note left it.
         double maxEndQuarters = 0;
         for (Note note : notesThisBeat) {
             maxEndQuarters = Math.max(maxEndQuarters, note.endTick / (double) divisions);
         }
-        if (maxEndQuarters > 0) {
+        if (beatDriven && maxEndQuarters > 0) {
             sheetMusicView.setCursorQuarters(maxEndQuarters);
             // Keep the played passage in view when the engraved sheet is taller
             // than the viewport (no-op when everything already fits).
             sheetMusicView.scrollToQuarters(maxEndQuarters);
         }
 
-        if (!notesThisBeat.isEmpty()) {
+        if (beatDriven && !notesThisBeat.isEmpty()) {
             System.out.println("Beat " + beatNumber + ": stepping to " + notesThisBeat.size()
                     + " note(s), cursor at " + maxEndQuarters + " quarters");
         }
+    }
+
+    /**
+     * A note was played and judged by the scorer. In cursor-follows-notes
+     * mode (Easy), step the cursor to just past that note so it rests on
+     * the next note to play until that one is played. No-op otherwise.
+     *
+     * @param pitchedIndex index into the pitched-only note list (the same
+     *                     index the scorer reports results with)
+     */
+    public void onNotePlayed(int pitchedIndex) {
+        if (!cursorFollowsPlayedNotes) return;
+        if (pitchedIndex < 0 || pitchedIndex >= pitchedNotes.size()) return;
+        double endQuarters = pitchedNotes.get(pitchedIndex).endTick / (double) divisions;
+        sheetMusicView.setCursorQuarters(endQuarters);
+        sheetMusicView.scrollToQuarters(endQuarters);
     }
 
     public boolean isRunning() {

@@ -52,7 +52,7 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
     takes** in the `[ Settings ]` panel) to save your playing. The first run asks
     which folder to save into (the last folder is offered again next time;
     cancelling uses `~/Learn2PlayMusic/recordings`). Each `Play Through` run
-    becomes one `<score-title>-N.mp3` file — `1`, `2`, `3`, … continue across
+    becomes one `<score-title>-N-score-P.mp3` file (P = the run's score points) — `1`, `2`, `3`, … continue across
     sessions, so takes are never overwritten. An active take is finalized when
     you press Stop, stop the mic, leave the practice screen or quit the app;
     a red `● REC` marker appears in the footer while recording. In first-note
@@ -124,7 +124,9 @@ Points are spread across the notes and multiplied by the current streak
 quality and breaks the multiplier — the maximum cannot be reached early.
 
 - **Easy** (default): only the correct note matters, regardless of timing.
-  Right notes are colored **green** on the sheet, wrong notes **red**.
+  Right notes are colored **green** on the sheet, wrong notes **red**. The
+  red cursor does not follow the metronome; it stays on the current note and
+  steps forward as each note is played.
 - **Medium**: right note with a forgiving onset window (±250ms full, ±500ms max).
   Note duration checking is still a TODO.
 - **Hard**: right note at the right time (±30ms full, ±150ms max) — the "real tempo" rule.

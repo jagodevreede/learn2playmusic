@@ -15,7 +15,8 @@ import java.util.regex.Pattern;
 /**
  * Records one MP3 per play-through run. Samples are streamed from the shared
  * mic dispatcher into a temporary WAV; on Stop the WAV is encoded to MP3 in the
- * background and written to the session folder as {@code <base>-N.mp3}.
+ * background and written to the session folder as {@code <base>-N.mp3}, or
+ * {@code <base>-N-score-P.mp3} when the run's score points are supplied.
  *
  * <p>The take number starts at 1 and increments for every run, also taking
  * files from earlier sessions into account so existing takes are never
@@ -45,7 +46,8 @@ public final class TakeRecorder {
         this.mic = mic;
         this.outputDir = outputDir.toAbsolutePath().normalize();
         this.baseName = sanitize(scoreTitle);
-        this.takePattern = Pattern.compile(Pattern.quote(baseName) + "-(\\d+)\\.mp3");
+        this.takePattern = Pattern.compile(
+                Pattern.quote(baseName) + "-(\\d+)(?:-score-\\d+)?\\.mp3");
         Files.createDirectories(this.outputDir);
         this.lastTakeNumber = highestExistingTake();
     }
@@ -108,9 +110,30 @@ public final class TakeRecorder {
      * @return the final MP3 path, or {@code null} when no take was active
      */
     public synchronized Path stopTake() {
+        return finishTake(null);
+    }
+
+    /**
+     * Finish the active take, appending the run's score (rounded points, as
+     * shown in the UI) to the file name: {@code <base>-N-score-P.mp3}.
+     *
+     * @return the final MP3 path, or {@code null} when no take was active
+     */
+    public synchronized Path stopTake(double score) {
+        return finishTake(score);
+    }
+
+    private Path finishTake(Double score) {
         if (activeWav == null) return null;
         Path wav = mic.stopRecording();
-        Path target = outputDir.resolve(activeFileName);
+        String finalName = activeFileName;
+        if (score != null) {
+            long points = Math.max(0, Math.round(score));
+            String stem = activeFileName.substring(
+                    0, activeFileName.length() - ".mp3".length());
+            finalName = stem + "-score-" + points + ".mp3";
+        }
+        Path target = outputDir.resolve(finalName);
         activeWav = null;
         activeFileName = null;
         long trim = trimLeadNs;

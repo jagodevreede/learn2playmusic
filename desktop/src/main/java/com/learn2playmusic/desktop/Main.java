@@ -867,9 +867,22 @@ public class Main extends Application {
         if (takeRecorder == null) return;
         if (takeRecorder.isRecording()) {
             if (runState == RunState.ARMED) takeRecorder.cancelTake();
-            else takeRecorder.stopTake();
+            else stopRecordingTake();
         }
         takeRecorder.awaitIdle();
+    }
+
+    /**
+     * Stop the active take, naming the MP3 with the performance's current
+     * score points when a scorer is available.
+     *
+     * @return the final MP3 path, or {@code null} when no take was active
+     */
+    private Path stopRecordingTake() {
+        if (takeRecorder == null) return null;
+        return pitchListener != null
+                ? takeRecorder.stopTake(pitchListener.getScore())
+                : takeRecorder.stopTake();
     }
 
     /** Discard saved settings and restore built-in defaults. */
@@ -1085,6 +1098,10 @@ public class Main extends Application {
                 public void onNoteResult(int noteIndex, boolean correct) {
                     Platform.runLater(() -> {
                         if (noteIndex < 0 || noteIndex >= noteElements.size()) return;
+                        // On Easy the cursor steps with the played notes, not the beat.
+                        if (scheduledPlayback != null) {
+                            scheduledPlayback.onNotePlayed(noteIndex);
+                        }
                         MusicElement element = noteElements.get(noteIndex);
                         if (element == null) return;
                         if (scheduledPlayback != null) {
@@ -1155,7 +1172,7 @@ public class Main extends Application {
             if (runState == RunState.ARMED) {
                 takeRecorder.cancelTake();
             } else {
-                Path take = takeRecorder.stopTake();
+                Path take = stopRecordingTake();
                 if (take != null) {
                     takeMessage = "Take saved to " + take;
                 }
@@ -1235,7 +1252,8 @@ public class Main extends Application {
                 statusLabel.setText("Play through \u2013 play along!");
             }
             // Easy judges pitch only, so don't mark notes as "due" on a metronome
-            // beat; the green/red result colors still follow the player's notes.
+            // beat and don't move the cursor with it; the green/red result
+            // colors (and, on Easy, the cursor) follow the player's notes.
             scheduledPlayback.onBeat(beatNumber,
                     difficultyBox.getValue() != Difficulty.EASY);
         });
@@ -1262,6 +1280,9 @@ public class Main extends Application {
         runState = RunState.RUNNING;
         scheduledPlayback = new ScheduledPlayback(
                 expectedNotes, divisions, tempoBpm, sheetMusicView, barsBefore);
+        // Easy judges pitch only: the cursor must not follow the metronome.
+        scheduledPlayback.setCursorFollowsPlayedNotes(
+                difficultyBox.getValue() == Difficulty.EASY);
         scheduledPlayback.start();
 
         if (takeRecorder != null) {
@@ -1346,6 +1367,8 @@ public class Main extends Application {
         createAndStartMetronome(0, true);
         scheduledPlayback = new ScheduledPlayback(
                 expectedNotes, divisions, tempoBpm, sheetMusicView, 0);
+        scheduledPlayback.setCursorFollowsPlayedNotes(
+                difficultyBox.getValue() == Difficulty.EASY);
         scheduledPlayback.start();
         statusLabel.setText("Play through \u2013 play along!");
     }
@@ -1380,7 +1403,7 @@ public class Main extends Application {
                 recIndicator.setVisible(false);
                 recIndicator.setManaged(false);
             } else {
-                Path take = takeRecorder.stopTake();
+                Path take = stopRecordingTake();
                 recIndicator.setVisible(false);
                 recIndicator.setManaged(false);
                 if (take != null) {

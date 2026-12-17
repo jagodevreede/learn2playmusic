@@ -22,6 +22,7 @@ class ScheduledPlaybackTest {
     /** Sheet-view stand-in that records highlights without a JavaFX toolkit. */
     private static class FakeSheetView implements PlaybackSheetView {
         final Map<MusicElement, Color> highlights = new LinkedHashMap<>();
+        double cursorQuarters = -1;
         final List<NoteAnchor> anchors = List.of(
                 new NoteAnchor(ELEMENT, 0, 0, 1, 0.0, 1.0, 0, 0, 0, 0));
 
@@ -30,7 +31,7 @@ class ScheduledPlaybackTest {
         @Override public void highlight(MusicElement element, Color color) { highlights.put(element, color); }
         @Override public void clearHighlight(MusicElement element) { highlights.remove(element); }
         @Override public void clearAllHighlights() { highlights.clear(); }
-        @Override public void setCursorQuarters(double quarters) { }
+        @Override public void setCursorQuarters(double quarters) { cursorQuarters = quarters; }
         @Override public void scrollToQuarters(double quarters) { }
     }
 
@@ -49,6 +50,8 @@ class ScheduledPlaybackTest {
 
         assertTrue(view.highlights.isEmpty(),
                 "Easy mode must not highlight notes according to the metronome");
+        assertEquals(0.0, view.cursorQuarters,
+                "Easy mode must not move the cursor on metronome beats");
     }
 
     @Test
@@ -62,5 +65,44 @@ class ScheduledPlaybackTest {
 
         assertEquals(1, view.highlights.size(),
                 "Medium/Hard should still show beat-driven note markers");
+        assertEquals(1.0, view.cursorQuarters,
+                "Medium/Hard should still advance the cursor on beats");
+    }
+
+    @Test
+    void easyCursorStaysPutUntilNotesArePlayed() {
+        FakeSheetView view = new FakeSheetView();
+        ScheduledPlayback playback = new ScheduledPlayback(
+                List.of(noteAtBeatOne(),
+                        new Note(62, 587.33, 1, 2, false, 1, "quarter", "D", 0, 4)),
+                1, 120, view, 0);
+        playback.setCursorFollowsPlayedNotes(true);
+        playback.start();
+
+        playback.onBeat(1, false);
+        playback.onBeat(2, false);
+        assertEquals(0.0, view.cursorQuarters,
+                "cursor must stay on the first note while beats pass");
+
+        playback.onNotePlayed(0);
+        assertEquals(1.0, view.cursorQuarters,
+                "playing the first note steps the cursor past it");
+
+        playback.onNotePlayed(1);
+        assertEquals(2.0, view.cursorQuarters,
+                "playing the second note steps the cursor past it");
+    }
+
+    @Test
+    void playedNotesDoNotMoveBeatDrivenCursor() {
+        FakeSheetView view = new FakeSheetView();
+        ScheduledPlayback playback = new ScheduledPlayback(
+                List.of(noteAtBeatOne()), 1, 120, view, 0);
+        playback.start();
+
+        playback.onNotePlayed(0);
+
+        assertEquals(0.0, view.cursorQuarters,
+                "without cursor-follows-notes, played notes must not move the cursor");
     }
 }

@@ -32,6 +32,52 @@ class TakeRecorderTest {
     }
 
     @Test
+    void takeNumbersContinueAfterScoredFiles() throws Exception {
+        Path dir = tempDir.resolve("scored-takes");
+        Files.createDirectories(dir);
+        Files.writeString(dir.resolve("my-score-2-score-63.mp3"), "old");
+        Files.writeString(dir.resolve("my-score-5-score-0.mp3"), "old");
+
+        TakeRecorder recorder = new TakeRecorder(new MicInput(), dir, "My Score!");
+        assertEquals(6, recorder.nextTakeNumber());
+    }
+
+    /** Mic stand-in that stages the take WAV without opening an audio device. */
+    private static final class FakeMic extends MicInput {
+        private Path wav;
+
+        @Override
+        public synchronized void startRecording(Path wavFile) {
+            wav = wavFile;
+        }
+
+        @Override
+        public synchronized Path stopRecording() {
+            return wav;
+        }
+    }
+
+    @Test
+    void scoredStopAddsRoundedPointsToTheFileName() throws Exception {
+        FakeMic mic = new FakeMic();
+        TakeRecorder recorder = new TakeRecorder(mic, tempDir.resolve("scored"), "My Score!");
+
+        recorder.startTake();
+        writeWav(mic.wav, 0, 22050);
+        Path first = recorder.stopTake();
+        assertEquals("my-score-1.mp3", first.getFileName().toString());
+
+        recorder.startTake();
+        writeWav(mic.wav, 0, 22050);
+        Path second = recorder.stopTake(63.8);
+        assertEquals("my-score-2-score-64.mp3", second.getFileName().toString());
+
+        recorder.awaitIdle();
+        assertTrue(Files.exists(first), "unscored take should be encoded");
+        assertTrue(Files.size(second) > 100, "scored take should be encoded");
+    }
+
+    @Test
     void emptyFolderStartsAtTakeOne() throws Exception {
         TakeRecorder recorder = new TakeRecorder(
                 new MicInput(), tempDir.resolve("new"), "Flight of the Bumblebee");
