@@ -473,3 +473,22 @@
     -fx-background-color: #2a2c2e;
 }
 
+.record-toggle-button {
+    -fx-background-color: transparent;
+    -fx-background-radius: 6;
+    -fx-padding: 4;
+    -fx-cursor: hand;
+}
+
+.record-toggle-button:hover {
+    -fx-background-color: #2a2c2e;
+}
+
+.record-toggle-button:recording {
+    -fx-background-color: #3b2020;
+}
+
+.record-toggle-button:recording:hover {
+    -fx-background-color: #4a2525;
+}
+

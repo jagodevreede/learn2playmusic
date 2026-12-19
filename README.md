@@ -46,19 +46,23 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
    play the first note of the piece — the click, cursor and scoring begin together
    on that onset, with no count-in. Low-confidence noise does not trigger the run,
    and the first note is judged on pitch with timing ignored. Pressing Stop while
-   armed cancels the run. Score/streak and a decorative mic meter are shown in the
-   bottom HUD
+   armed cancels the run. Playing the last note of the exercise stops the run
+   automatically (including the recording) and stops judging further mic input;
+   pressing Stop does the same immediately. Score/streak and a decorative mic
+   meter are shown in the bottom HUD. A record button next to the tuning-fork
+   icon in the footer toggles recording manually and shows a red dot while
+   recording, grey when idle.
  6. Tick **Record each play-through (MP3)** on the setup screen (or **Record
     takes** in the `[ Settings ]` panel) to save your playing. The first run asks
     which folder to save into (the last folder is offered again next time;
     cancelling uses `~/Learn2PlayMusic/recordings`). Each `Play Through` run
     becomes one `<score-title>-N-score-P.mp3` file (P = the run's score points) — `1`, `2`, `3`, … continue across
     sessions, so takes are never overwritten. An active take is finalized when
-    you press Stop, stop the mic, leave the practice screen or quit the app;
-    a red `● REC` marker appears in the footer while recording. In first-note
-    mode recording starts when the run is armed; leading silence is trimmed at
-    the trigger (keeping a short pre-roll for the note's attack), and a
-    cancelled armed run writes no MP3 and uses up no take number.
+    you press Stop, play the last note, stop the mic, leave the practice screen
+    or quit the app; a red `● REC` marker appears in the footer while recording.
+    In first-note mode recording starts when the run is armed; leading silence
+    is trimmed at the trigger (keeping a short pre-roll for the note's attack),
+    and a cancelled armed run writes no MP3 and uses up no take number.
 
 The UI uses a dark rounded "practice studio" theme like the reference screenshot;
 the sheet-music page itself stays white on purpose.

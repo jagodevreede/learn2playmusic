@@ -111,6 +111,7 @@ public class Main extends Application {
     private Button tunerMicStartBtn;
     private Button tunerMicStopBtn;
     private Button micToggleBtn;
+    private Button recordToggleBtn;
     private Button micStartBtn;
     private Button micStopBtn;
     private Button metroStartBtn;
@@ -137,6 +138,7 @@ public class Main extends Application {
 
     private static final String AUTO_TEMPO = "Auto (from score)";
     private static final PseudoClass MIC_ON = PseudoClass.getPseudoClass("mic-on");
+    private static final PseudoClass RECORDING = PseudoClass.getPseudoClass("recording");
 
     @Override
     public void start(Stage primaryStage) {
@@ -555,6 +557,12 @@ public class Main extends Application {
         scoreBox.setAlignment(Pos.CENTER);
         HBox.setHgrow(scoreBox, Priority.ALWAYS);
 
+        // Clickable record button: red dot while a take is active, grey otherwise.
+        recordToggleBtn = new Button();
+        recordToggleBtn.getStyleClass().add("record-toggle-button");
+        recordToggleBtn.setOnAction(e -> toggleRecording());
+        updateRecordIcon();
+
         // Clickable mic icon: dim + struck-through when off, green when on.
         micToggleBtn = new Button();
         micToggleBtn.getStyleClass().add("mic-toggle-button");
@@ -564,7 +572,7 @@ public class Main extends Application {
         VBox meterBox = new VBox(3, levelMeter, label("\u221250c | 0 | +50c", "meter-scale"));
         meterBox.setAlignment(Pos.CENTER);
 
-        HBox right = new HBox(12, tunerToggleBtn, micToggleBtn, meterBox);
+        HBox right = new HBox(12, tunerToggleBtn, recordToggleBtn, micToggleBtn, meterBox);
         right.setAlignment(Pos.CENTER_RIGHT);
 
         HBox footer = new HBox(18, transport, scoreBox, right);
@@ -680,6 +688,12 @@ public class Main extends Application {
         return glyph;
     }
 
+    /** Vector record dot: red while a take is being captured, grey otherwise. */
+    private static Group recordGlyph(boolean recording) {
+        Color color = Color.web(recording ? "#ef6b6b" : "#6b7074");
+        return new Group(new Circle(7, 7, 5.5, color));
+    }
+
     /** Refresh the HUD mic button graphic and tooltip from the live mic state. */
     private void updateMicIcon() {
         if (micToggleBtn == null) return;
@@ -691,6 +705,34 @@ public class Main extends Application {
         micToggleBtn.setAccessibleText("Microphone: " + (running ? "on" : "off") + " (click to toggle)");
     }
 
+    /** True while a take is being written, however it was started. */
+    private boolean isRecording() {
+        return (takeRecorder != null && takeRecorder.isRecording())
+                || (micInput != null && micInput.isRecording());
+    }
+
+    /** Refresh the HUD record button dot, tooltip and the REC label together. */
+    private void updateRecordingUi() {
+        boolean recording = isRecording();
+        if (recIndicator != null) {
+            recIndicator.setVisible(recording);
+            recIndicator.setManaged(recording);
+        }
+        updateRecordIcon();
+    }
+
+    /** Refresh the HUD record button graphic and tooltip from the take state. */
+    private void updateRecordIcon() {
+        if (recordToggleBtn == null) return;
+        boolean recording = isRecording();
+        recordToggleBtn.setGraphic(recordGlyph(recording));
+        recordToggleBtn.pseudoClassStateChanged(RECORDING, recording);
+        recordToggleBtn.setTooltip(new Tooltip(recording
+                ? "Recording \u2013 click to stop" : "Not recording \u2013 click to record"));
+        recordToggleBtn.setAccessibleText(
+                "Recording: " + (recording ? "on" : "off") + " (click to toggle)");
+    }
+
     /** Toggle the shared microphone from the HUD icon. */
     private void toggleMic() {
         if (micInput != null && micInput.isRunning()) {
@@ -698,6 +740,62 @@ public class Main extends Application {
         } else {
             startMic();
         }
+    }
+
+    /** Toggle a manual recording take from the HUD record button. */
+    private void toggleRecording() {
+        if (isRecording()) {
+            stopManualRecording();
+        } else {
+            startManualRecording();
+        }
+    }
+
+    /** Start a take on demand (the mic is started automatically if needed). */
+    private void startManualRecording() {
+        if (isRecording()) return;
+        if (micInput == null || !micInput.isRunning()) {
+            startMic();
+            if (micInput == null || !micInput.isRunning()) return;
+        }
+        if (takeRecorder == null) {
+            Path recordingDir = prepareRecording();
+            if (recordingDir == null) {
+                statusLabel.setText("Recording is not available in this session");
+                return;
+            }
+            try {
+                takeRecorder = new TakeRecorder(micInput, recordingDir, loadedTitle);
+            } catch (IOException ex) {
+                statusLabel.setText("Could not prepare recordings: " + ex.getMessage());
+                return;
+            }
+        }
+        try {
+            String takeName = takeRecorder.startTake();
+            updateRecordingUi();
+            statusLabel.setText("Recording " + takeName + " \u2013 play along!");
+        } catch (IOException | RuntimeException ex) {
+            updateRecordingUi();
+            statusLabel.setText("Could not start recording: " + ex.getMessage());
+        }
+    }
+
+    /** Stop a take started from the HUD record button (armed runs discard it). */
+    private void stopManualRecording() {
+        if (takeRecorder == null || !takeRecorder.isRecording()) {
+            updateRecordingUi();
+            return;
+        }
+        if (runState == RunState.ARMED) {
+            takeRecorder.cancelTake();
+            updateRecordingUi();
+            statusLabel.setText("Recording cancelled");
+            return;
+        }
+        Path take = stopRecordingTake();
+        updateRecordingUi();
+        statusLabel.setText(take != null ? "Take saved to " + take : "Recording stopped");
     }
 
     private void toggleSettings() {
@@ -712,6 +810,14 @@ public class Main extends Application {
         if (runState != RunState.IDLE && screen != Screen.PRACTICE) {
             stopPlayThrough();  // don't leave an exercise running in the background
         }
+        if (currentScreen == Screen.PRACTICE && screen != Screen.PRACTICE
+                && takeRecorder != null && takeRecorder.isRecording()) {
+            Path take = stopRecordingTake();
+            updateRecordingUi();
+            if (take != null && screen == Screen.STARTUP) {
+                startupView.setStatus("Take saved to " + take);
+            }
+        }
         currentScreen = screen;
         tunerActive = screen == Screen.TUNER;
         boolean startup = screen == Screen.STARTUP;
@@ -723,12 +829,9 @@ public class Main extends Application {
         setNodeVisible(tunerView, tunerActive);
         setNodeVisible(tunerFooter, tunerActive);
         tunerView.setActive(tunerActive);
-        if (pitchListener != null) {
-            // Free practice runs the mic without scoring.
-            pitchListener.setEnabled(screen == Screen.PRACTICE
-                    && (activeMode == SessionSettings.Mode.GUIDED
-                        || activeMode == SessionSettings.Mode.FIRST_NOTE));
-        }
+        // Free practice runs the mic without scoring; scoring is active only
+        // while an exercise is armed/running.
+        updatePitchListenerEnabled();
         if (settingsPanel.isVisible()) toggleSettings();
 
         if (startup) {
@@ -771,6 +874,20 @@ public class Main extends Application {
         saveSettings();
         showScreen(Screen.TUNER);
         startMic();
+    }
+
+    /**
+     * Scoring is only live while a guided/first-note exercise is armed or
+     * running on the practice screen. After Stop (or completion) the detector
+     * must not keep consuming notes or painting results.
+     */
+    private void updatePitchListenerEnabled() {
+        if (pitchListener == null) return;
+        boolean scoring = currentScreen == Screen.PRACTICE
+                && runState != RunState.IDLE
+                && (activeMode == SessionSettings.Mode.GUIDED
+                    || activeMode == SessionSettings.Mode.FIRST_NOTE);
+        pitchListener.setEnabled(scoring);
     }
 
     /** Keep all mic buttons (settings + tuner footer) in sync with the mic state. */
@@ -835,7 +952,7 @@ public class Main extends Application {
      * never lost just because the dialog was dismissed.
      */
     private Path prepareRecording() {
-        if (!settings.isRecord() || settings.getMode() == SessionSettings.Mode.TUNER) {
+        if (settings.getMode() == SessionSettings.Mode.TUNER) {
             return null;
         }
         String saved = settings.getRecordDir();
@@ -987,7 +1104,7 @@ public class Main extends Application {
             return;
         }
 
-        Path recordingDir = prepareRecording();
+        Path recordingDir = settings.isRecord() ? prepareRecording() : null;
         syncPanelFromSettings();
         if (hasScore) {
             loadFileFrom(new File(score));
@@ -996,8 +1113,11 @@ public class Main extends Application {
             try {
                 takeRecorder = new TakeRecorder(micInput, recordingDir, loadedTitle);
             } catch (IOException ex) {
+                takeRecorder = null;
                 statusLabel.setText("Could not prepare recordings: " + ex.getMessage());
             }
+        } else {
+            takeRecorder = null;
         }
         saveSettings();
 
@@ -1076,10 +1196,8 @@ public class Main extends Application {
             }
             pitchListener = new PitchProcessorListener(score);
             pitchListener.attachClock(clock);
-            pitchListener.setEnabled(currentScreen == Screen.PRACTICE
-                    && (activeMode == SessionSettings.Mode.GUIDED
-                        || activeMode == SessionSettings.Mode.FIRST_NOTE));
             pitchListener.setDifficulty(difficultyBox.getValue());
+            updatePitchListenerEnabled();
             scoreLabel.setText(String.format("SCORE: %04.0f / %.0f",
                     0.0, pitchListener.getMaxScore()));
             pitchListener.setUiCallback(new PitchProcessorListener.UiCallback() {
@@ -1124,6 +1242,11 @@ public class Main extends Application {
                             }
                         }
                     });
+                }
+
+                @Override
+                public void onPerformanceComplete() {
+                    Platform.runLater(Main.this::onExerciseComplete);
                 }
 
                 @Override
@@ -1189,11 +1312,10 @@ public class Main extends Application {
                     takeMessage = "Take saved to " + take;
                 }
             }
-            recIndicator.setVisible(false);
-            recIndicator.setManaged(false);
         }
         micInput.stop();
         updateMicButtons();
+        updateRecordingUi();
         statusLabel.setText(takeMessage == null ? "Mic stopped" : takeMessage + " \u00b7 Mic stopped");
     }
 
@@ -1296,14 +1418,15 @@ public class Main extends Application {
         scheduledPlayback.setCursorFollowsPlayedNotes(
                 difficultyBox.getValue() == Difficulty.EASY);
         scheduledPlayback.start();
+        updatePitchListenerEnabled();
 
         if (takeRecorder != null) {
             try {
                 String takeName = takeRecorder.startTake();
-                recIndicator.setVisible(true);
-                recIndicator.setManaged(true);
+                updateRecordingUi();
                 statusLabel.setText("Recording " + takeName + " \u2013 play along!");
             } catch (IOException | RuntimeException ex) {
+                updateRecordingUi();
                 statusLabel.setText("Could not start recording: " + ex.getMessage());
             }
         }
@@ -1340,15 +1463,16 @@ public class Main extends Application {
         // arrives, so configure the clock without starting the metronome.
         clock.configure(tempoBpm, 0);
         runState = RunState.ARMED;
+        updatePitchListenerEnabled();
         setRunControlsDisabled(true);
 
         if (takeRecorder != null) {
             try {
                 String takeName = takeRecorder.startTake();
-                recIndicator.setVisible(true);
-                recIndicator.setManaged(true);
+                updateRecordingUi();
                 statusLabel.setText("Recording " + takeName + " \u2013 play the first note to begin");
             } catch (IOException | RuntimeException ex) {
+                updateRecordingUi();
                 statusLabel.setText("Could not start recording: " + ex.getMessage());
             }
         } else {
@@ -1385,10 +1509,23 @@ public class Main extends Application {
         statusLabel.setText("Play through \u2013 play along!");
     }
 
+    /** Called on the FX thread once the scorer has judged the last note. */
+    private void onExerciseComplete() {
+        if (runState == RunState.IDLE) return;
+        stopPlayThrough(true);
+    }
+
     private void stopPlayThrough() {
+        stopPlayThrough(false);
+    }
+
+    private void stopPlayThrough(boolean completed) {
         if (runState == RunState.IDLE) return;
         boolean wasArmed = runState == RunState.ARMED;
         runState = RunState.IDLE;
+        // Stop accepting mic pitches immediately; the mic itself keeps running
+        // so free practice / the tuner still work.
+        updatePitchListenerEnabled();
         if (pitchListener != null) pitchListener.setAwaitingFirstNote(false);
         if (scheduledPlayback != null) {
             scheduledPlayback.stop();
@@ -1403,26 +1540,23 @@ public class Main extends Application {
         updateMicButtons();
 
         sheetMusicView.setCursorQuarters(0);
-        if (wasArmed) {
-            statusLabel.setText("First-note start cancelled");
-        } else {
-            statusLabel.setText("Play-through stopped");
-        }
+        String stopMessage = completed ? "Exercise complete"
+                : wasArmed ? "First-note start cancelled" : "Play-through stopped";
+        statusLabel.setText(stopMessage);
 
         if (takeRecorder != null && takeRecorder.isRecording()) {
             if (wasArmed) {
                 takeRecorder.cancelTake();
-                recIndicator.setVisible(false);
-                recIndicator.setManaged(false);
             } else {
                 Path take = stopRecordingTake();
-                recIndicator.setVisible(false);
-                recIndicator.setManaged(false);
                 if (take != null) {
-                    statusLabel.setText("Take saved to " + take);
+                    statusLabel.setText(completed
+                            ? "Exercise complete \u00B7 Take saved to " + take
+                            : "Take saved to " + take);
                 }
             }
         }
+        updateRecordingUi();
     }
 
     /** Colors the first few notes for screenshot verification only. */

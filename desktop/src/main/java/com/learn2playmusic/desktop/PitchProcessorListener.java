@@ -47,6 +47,9 @@ public class PitchProcessorListener implements MicInput.PitchListener {
         /** Fired when a new performance starts so old note colors can be cleared. */
         default void onPerformanceReset() { }
 
+        /** Fired once, on the mic thread, after the last expected note is judged. */
+        default void onPerformanceComplete() { }
+
         /**
          * Fired once, on the mic thread, when the first confident note of an
          * armed first-note run is detected. The stamp shares the monotonic
@@ -100,6 +103,8 @@ public class PitchProcessorListener implements MicInput.PitchListener {
     private volatile Difficulty difficulty = Difficulty.EASY;
     /** First-note start: watch for one onset, but don't score until it triggers the run. */
     private volatile boolean awaitingFirstNote = false;
+    /** True after the final expected note has been judged; further frames are ignored. */
+    private boolean completed = false;
 
     public PitchProcessorListener(Score score) {
         this.divisions = score.getDivisions();
@@ -157,6 +162,7 @@ public class PitchProcessorListener implements MicInput.PitchListener {
         this.noteActive = false;
         clearCandidate();
         this.acceptedCount = 0;
+        this.completed = false;
         this.noteIndex.set(0);
         this.tracker = new ScoreTracker(expectedNotes.size(), difficulty);
         if (uiCallback != null) {
@@ -167,7 +173,7 @@ public class PitchProcessorListener implements MicInput.PitchListener {
 
     @Override
     public synchronized void onPitchDetected(double frequencyHz, double confidence, long timestampNs) {
-        if (!enabled) return;
+        if (!enabled || completed) return;
 
         // Ignore unpitched / low-confidence frames (breath noise, silence).
         // Treat them as a release so the same note can be played again.
@@ -332,12 +338,17 @@ public class PitchProcessorListener implements MicInput.PitchListener {
         hasAccepted = true;
         lastFrequencyHz = frequencyHz;
         noteActive = true;
-        noteIndex.incrementAndGet();
+        int nextIndex = noteIndex.incrementAndGet();
+        boolean finished = nextIndex >= expectedNotes.size();
+        if (finished) completed = true;
 
         if (uiCallback != null) {
             uiCallback.onNoteResult(idx, scored.wasCorrect, midiNote);
         }
         notifyUi();
+        if (finished && uiCallback != null) {
+            uiCallback.onPerformanceComplete();
+        }
     }
 
     private boolean isPitched(double probability) {

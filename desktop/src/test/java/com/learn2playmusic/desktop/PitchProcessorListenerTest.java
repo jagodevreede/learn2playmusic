@@ -129,6 +129,77 @@ class PitchProcessorListenerTest {
     }
 
     @Test
+    void disabledScoringIgnoresNotesUntilNextPerformance() {
+        PitchProcessorListener listener = listenerWithNotes(
+                new int[]{50, 48}, new double[]{D3_HZ, C3_HZ});
+        listener.setDifficulty(Difficulty.EASY);
+        AtomicInteger results = new AtomicInteger();
+        listener.setUiCallback(new PitchProcessorListener.UiCallback() {
+            @Override
+            public void onScoreUpdate(double score, int streak, int maxStreak) { }
+
+            @Override
+            public void onNoteResult(int noteIndex, boolean wasCorrect) {
+                results.incrementAndGet();
+            }
+        });
+
+        feedStable(listener, D3_HZ, 0);
+        assertEquals(1, results.get());
+
+        listener.setEnabled(false);
+        feedStable(listener, C3_HZ, 300);
+        assertEquals(1, results.get(), "a stopped exercise must not judge more notes");
+
+        listener.setEnabled(true);
+        listener.startPerformance();
+        feedStable(listener, D3_HZ, 600);
+        assertEquals(2, results.get(), "a new run scores again");
+    }
+
+    @Test
+    void performanceCompletesAfterTheLastNote() {
+        PitchProcessorListener listener = listenerWithNotes(
+                new int[]{50, 48}, new double[]{D3_HZ, C3_HZ});
+        listener.setDifficulty(Difficulty.EASY);
+        AtomicInteger results = new AtomicInteger();
+        AtomicInteger completions = new AtomicInteger();
+        listener.setUiCallback(new PitchProcessorListener.UiCallback() {
+            @Override
+            public void onScoreUpdate(double score, int streak, int maxStreak) { }
+
+            @Override
+            public void onNoteResult(int noteIndex, boolean wasCorrect) {
+                results.incrementAndGet();
+            }
+
+            @Override
+            public void onPerformanceComplete() {
+                completions.incrementAndGet();
+            }
+        });
+
+        feedStable(listener, D3_HZ, 0);
+        assertEquals(1, results.get());
+        assertEquals(0, completions.get(), "not complete before the last note");
+
+        feedStable(listener, C3_HZ, 300);
+        assertEquals(2, results.get());
+        assertEquals(1, completions.get(), "last note completes the exercise once");
+
+        listener.onSilence();
+        feedStable(listener, D3_HZ, 600);
+        assertEquals(2, results.get(), "frames after completion are ignored");
+        assertEquals(1, completions.get());
+
+        listener.startPerformance();
+        feedStable(listener, D3_HZ, 900);
+        feedStable(listener, C3_HZ, 1200);
+        assertEquals(4, results.get());
+        assertEquals(2, completions.get(), "a new run can complete again");
+    }
+
+    @Test
     void glideFramesDoNotConsumeTheNextNote() {
         // Score: D3 then C3. Ease Easy judges pitch only.
         PitchProcessorListener listener = listenerWithNotes(
