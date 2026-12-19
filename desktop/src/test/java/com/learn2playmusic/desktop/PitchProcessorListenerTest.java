@@ -165,6 +165,32 @@ class PitchProcessorListenerTest {
     }
 
     @Test
+    void wrongNoteResultReportsTheDetectedMidiPitch() {
+        PitchProcessorListener listener = listenerWithOneNote();
+        listener.setDifficulty(Difficulty.EASY);
+        AtomicInteger results = new AtomicInteger();
+        AtomicInteger correct = new AtomicInteger();
+        AtomicInteger detectedMidi = new AtomicInteger(-1);
+        listener.setUiCallback(new PitchProcessorListener.UiCallback() {
+            @Override
+            public void onScoreUpdate(double score, int streak, int maxStreak) { }
+
+            @Override
+            public void onNoteResult(int noteIndex, boolean wasCorrect, int midiNote) {
+                results.incrementAndGet();
+                if (wasCorrect) correct.incrementAndGet();
+                detectedMidi.set(midiNote);
+            }
+        });
+
+        // Expected C4, played D4.
+        feedStable(listener, D4_HZ, 0);
+        assertEquals(1, results.get());
+        assertEquals(0, correct.get());
+        assertEquals(62, detectedMidi.get());
+    }
+
+    @Test
     void midNoteOctaveFlipIsIgnored() {
         // Score: D3 then C3, but YIN flips to D4 halfway through the held D.
         PitchProcessorListener listener = listenerWithNotes(

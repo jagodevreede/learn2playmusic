@@ -14,6 +14,21 @@ class SheetMusicViewTest {
     }
 
     @Test
+    void detectedNotePositionsOnTheStaffByDiatonicStep() {
+        // Each diatonic step is half a staff gap; higher pitches move up.
+        assertEquals(142.0, SheetMusicView.detectedNoteY(152.0, 29, 31, 10.0), 1e-9);
+        assertEquals(157.0, SheetMusicView.detectedNoteY(152.0, 29, 28, 10.0), 1e-9);
+        assertEquals(152.0, SheetMusicView.detectedNoteY(152.0, 29, 29, 10.0), 1e-9);
+    }
+
+    @Test
+    void concertPitchIsConvertedToWrittenPitch() {
+        // Baritone sax score transpose is -21 semitones (written C4 sounds Eb2).
+        assertEquals(63, SheetMusicView.writtenMidiFromConcert(42, -21.0));
+        assertEquals(60, SheetMusicView.writtenMidiFromConcert(60, 0.0));
+    }
+
+    @Test
     void scrollsDownAsTheCursorMovesThroughTheScore() {
         double contentHeight = 2000;
         double viewportHeight = 600;

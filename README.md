@@ -124,9 +124,11 @@ Points are spread across the notes and multiplied by the current streak
 quality and breaks the multiplier — the maximum cannot be reached early.
 
 - **Easy** (default): only the correct note matters, regardless of timing.
-  Right notes are colored **green** on the sheet, wrong notes **red**. The
-  red cursor does not follow the metronome; it stays on the current note and
-  steps forward as each note is played.
+  Right notes are colored **green** on the sheet. On a wrong note the expected
+  score note turns **gray** and the detected pitch is drawn as a **red**
+  notehead in its place on the staff. The red cursor does not follow the
+  metronome; it stays on the current note and steps forward as each note is
+  played.
 - **Medium**: right note with a forgiving onset window (±250ms full, ±500ms max).
   Note duration checking is still a TODO.
 - **Hard**: right note at the right time (±30ms full, ±150ms max) — the "real tempo" rule.
@@ -172,8 +174,8 @@ mvn -q exec:java -pl desktop -Dexec.mainClass=com.learn2playmusic.desktop.Main -
 mvn -q exec:java -pl desktop -Dexec.mainClass=com.learn2playmusic.desktop.Main -Dexec.args="<file>" -Ddemo.screenshot=true
 ```
 Add `-Ddemo.settings=true` to also open the settings panel, `-Ddemo.notes=true`
-to paint sample green/red note feedback, or `-Ddemo.tuner=true` to capture the
-tuner screen (with sample values).
+to paint sample green/gray/red note feedback, or `-Ddemo.tuner=true` to capture
+the tuner screen (with sample values).
 
 ## Current Status
 ✅ MusicXML loading and rendering

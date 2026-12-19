@@ -36,6 +36,14 @@ public class PitchProcessorListener implements MicInput.PitchListener {
         /** Fired for every detected note so the sheet can show green/red feedback. */
         default void onNoteResult(int noteIndex, boolean correct) { }
 
+        /**
+         * Fired for every detected note with the detected concert MIDI pitch,
+         * so the sheet can place the played note when the expected one is wrong.
+         */
+        default void onNoteResult(int noteIndex, boolean correct, int detectedMidiNote) {
+            onNoteResult(noteIndex, correct);
+        }
+
         /** Fired when a new performance starts so old note colors can be cleared. */
         default void onPerformanceReset() { }
 
@@ -327,7 +335,7 @@ public class PitchProcessorListener implements MicInput.PitchListener {
         noteIndex.incrementAndGet();
 
         if (uiCallback != null) {
-            uiCallback.onNoteResult(idx, scored.wasCorrect);
+            uiCallback.onNoteResult(idx, scored.wasCorrect, midiNote);
         }
         notifyUi();
     }

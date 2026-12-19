@@ -76,9 +76,11 @@ public class Main extends Application {
     private SessionSettings.Mode activeMode = SessionSettings.Mode.GUIDED;
     private boolean syncingPanel = false;
     private List<Note> expectedNotes = new ArrayList<>();
-    /** Engraved elements corresponding to expectedNotes, for green/red feedback. */
+    /** Engraved elements corresponding to expectedNotes, for score feedback. */
     private List<MusicElement> noteElements = new ArrayList<>();
     private int divisions = 4;
+    /** Written-to-sounding semitone offset from the score (baritone sax = -21). */
+    private double transposeSemitones = 0.0;
     private double scoreTempoBpm = 60.0;
     private double tempoBpm = 60.0;
     /** Single timing reference shared by the metronome, play-through and scorer. */
@@ -1045,6 +1047,7 @@ public class Main extends Application {
             this.expectedNotes.clear();
             this.expectedNotes.addAll(score.getNotes());
             this.divisions = score.getDivisions();
+            this.transposeSemitones = score.getTransposeSemitones();
             this.scoreTempoBpm = score.getTempoBpm();
             updateEffectiveTempo();
 
@@ -1095,7 +1098,7 @@ public class Main extends Application {
                 }
 
                 @Override
-                public void onNoteResult(int noteIndex, boolean correct) {
+                public void onNoteResult(int noteIndex, boolean correct, int detectedMidiNote) {
                     Platform.runLater(() -> {
                         if (noteIndex < 0 || noteIndex >= noteElements.size()) return;
                         // On Easy the cursor steps with the played notes, not the beat.
@@ -1108,9 +1111,18 @@ public class Main extends Application {
                             scheduledPlayback.releaseHighlight(element);
                         }
                         if (!settings.isShowFeedback()) return;
-                        sheetMusicView.highlight(element, correct
-                                ? Color.web("#2bbf73")   // green = right note
-                                : Color.web("#ef6b6b"));  // red = wrong note
+                        if (correct) {
+                            sheetMusicView.highlight(element, Color.web("#2bbf73"));
+                        } else {
+                            // Gray = expected score note, red notehead = pitch actually played.
+                            sheetMusicView.highlight(element, Color.web("#9aa0a6"));
+                            if (detectedMidiNote >= 0) {
+                                int writtenMidi = SheetMusicView.writtenMidiFromConcert(
+                                        detectedMidiNote, transposeSemitones);
+                                sheetMusicView.showDetectedNote(element, writtenMidi,
+                                        Color.web("#ef6b6b"));
+                            }
+                        }
                     });
                 }
 
@@ -1417,9 +1429,20 @@ public class Main extends Application {
     private void showDemoNoteResults() {
         for (int i = 0; i < Math.min(6, noteElements.size()); i++) {
             MusicElement element = noteElements.get(i);
-            if (element != null) {
-                sheetMusicView.highlight(element, i % 3 == 1
-                        ? Color.web("#ef6b6b") : Color.web("#2bbf73"));
+            if (element == null) continue;
+            if (i % 3 == 1) {
+                sheetMusicView.highlight(element, Color.web("#9aa0a6"));
+                int expectedMidi = 60;
+                if (element instanceof com.sheetmusic4j.core.model.Note note) {
+                    expectedMidi = note.pitch().toMidiNumber();
+                } else if (element instanceof com.sheetmusic4j.core.model.Chord chord
+                        && !chord.notes().isEmpty()) {
+                    expectedMidi = chord.notes().get(0).pitch().toMidiNumber();
+                }
+                sheetMusicView.showDetectedNote(element, expectedMidi + 2,
+                        Color.web("#ef6b6b"));
+            } else {
+                sheetMusicView.highlight(element, Color.web("#2bbf73"));
             }
         }
     }
