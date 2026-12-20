@@ -111,21 +111,17 @@ final class MusicXmlPreprocessor {
                 || doc.getElementsByTagName("metronome").getLength() > 0) return;
 
         String mark = "  \u2669 = " + (int) Math.round(tempoBpm);
-
-        // MuseScore prints tempo words (e.g. "Allegro molto") at the same y as
-        // our mark; merge them so they don't render on top of each other.
-        NodeList words = doc.getElementsByTagName("words");
-        for (int i = 0; i < words.getLength(); i++) {
-            Node word = words.item(i);
-            if (word.getTextContent() != null
-                    && word.getTextContent().toLowerCase(Locale.ROOT).contains("allegro")) {
-                word.setTextContent(word.getTextContent().trim() + mark);
-                return;
-            }
-        }
-
         Node measure = firstMeasure(doc);
         if (measure == null) return;
+
+        // MuseScore prints tempo words (e.g. "Allegro molto") at the same y as
+        // our mark; merge them into the first measure's words so they don't
+        // render on top of each other. Later tempo changes are left alone.
+        Node tempoWord = findWordContaining(measure, "allegro");
+        if (tempoWord != null) {
+            tempoWord.setTextContent(tempoWord.getTextContent().trim() + mark);
+            return;
+        }
 
         Element direction = doc.createElement("direction");
         direction.setAttribute("placement", "above");
@@ -154,6 +150,19 @@ final class MusicXmlPreprocessor {
         } else {
             measure.insertBefore(direction, attributes.getNextSibling());
         }
+    }
+
+    private static Node findWordContaining(Node node, String needle) {
+        if ("words".equals(node.getNodeName()) && node.getTextContent() != null
+                && node.getTextContent().toLowerCase(Locale.ROOT).contains(needle)) {
+            return node;
+        }
+        NodeList children = node.getChildNodes();
+        for (int i = 0; i < children.getLength(); i++) {
+            Node found = findWordContaining(children.item(i), needle);
+            if (found != null) return found;
+        }
+        return null;
     }
 
     private static Node firstMeasure(Document doc) {
