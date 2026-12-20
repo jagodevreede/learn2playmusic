@@ -69,15 +69,15 @@ public final class ScoringEngine {
     public static ScoredNote evaluate(Note expected, int detectedMs, int detectedMidiNote,
                                       int pitchCentsDeviation, int timingMsDeviation,
                                       Difficulty difficulty) {
-        if (difficulty == Difficulty.EASY) {
-            return evaluateEasy(expected, detectedMs, detectedMidiNote, pitchCentsDeviation);
-        }
-        if (difficulty == Difficulty.MEDIUM) {
-            return evaluateMedium(expected, detectedMs, detectedMidiNote,
-                    pitchCentsDeviation, timingMsDeviation);
-        }
-        return evaluateStrict(expected, detectedMs, detectedMidiNote,
-                pitchCentsDeviation, timingMsDeviation);
+        return switch (difficulty) {
+            case EASY -> evaluateEasy(expected, detectedMs, detectedMidiNote, pitchCentsDeviation);
+            case MEDIUM -> evaluateTimed(expected, detectedMs, detectedMidiNote,
+                    pitchCentsDeviation, timingMsDeviation,
+                    MEDIUM_TIMING_FULL_CREDIT_MS, MEDIUM_TIMING_MAX_MS);
+            case HARD -> evaluateTimed(expected, detectedMs, detectedMidiNote,
+                    pitchCentsDeviation, timingMsDeviation,
+                    TIMING_FULL_CREDIT_MS, TIMING_MAX_MS);
+        };
     }
 
     /**
@@ -93,32 +93,13 @@ public final class ScoringEngine {
                 pitchCorrect, true, pitchCorrect, quality);
     }
 
-    /**
-     * Medium: right note with a forgiving onset window.
-     * TODO: take note duration into account (held too short / too long).
-     */
-    private static ScoredNote evaluateMedium(Note expected, int detectedMs, int detectedMidiNote,
-                                             int pitchCentsDeviation, int timingMsDeviation) {
+    /** Shared pitch/onset scoring for Medium and Hard; Medium duration is still a TODO. */
+    private static ScoredNote evaluateTimed(Note expected, int detectedMs, int detectedMidiNote,
+                                            int pitchCentsDeviation, int timingMsDeviation,
+                                            int fullCreditMs, int maxMs) {
         double pitchCredit = credit(pitchCentsDeviation,
                 PITCH_FULL_CREDIT_CENTS, PITCH_MAX_CENTS);
-        double timingCredit = credit(timingMsDeviation,
-                MEDIUM_TIMING_FULL_CREDIT_MS, MEDIUM_TIMING_MAX_MS);
-        double quality = pitchCredit * timingCredit;
-        boolean pitchCorrect = pitchCredit > 0;
-        boolean timingCorrect = timingCredit > 0;
-        boolean correct = quality > 0;
-        return new ScoredNote(expected, detectedMs, detectedMidiNote,
-                pitchCentsDeviation, timingMsDeviation,
-                correct, timingCorrect, pitchCorrect, quality);
-    }
-
-    /** Hard ("real"): right note at the right time, using the tight windows. */
-    private static ScoredNote evaluateStrict(Note expected, int detectedMs, int detectedMidiNote,
-                                             int pitchCentsDeviation, int timingMsDeviation) {
-        double pitchCredit = credit(pitchCentsDeviation,
-                PITCH_FULL_CREDIT_CENTS, PITCH_MAX_CENTS);
-        double timingCredit = credit(timingMsDeviation,
-                TIMING_FULL_CREDIT_MS, TIMING_MAX_MS);
+        double timingCredit = credit(timingMsDeviation, fullCreditMs, maxMs);
         double quality = pitchCredit * timingCredit;
         boolean pitchCorrect = pitchCredit > 0;
         boolean timingCorrect = timingCredit > 0;
