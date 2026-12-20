@@ -1210,65 +1210,7 @@ public class Main extends Application {
             updatePitchListenerEnabled();
             scoreLabel.setText(String.format("SCORE: %04.0f / %.0f",
                     0.0, pitchListener.getMaxScore()));
-            pitchListener.setUiCallback(new PitchProcessorListener.UiCallback() {
-                @Override
-                public void onScoreUpdate(double scoreValue, int streak, int maxStreak) {
-                    Platform.runLater(() -> {
-                        scoreLabel.setText(String.format("SCORE: %04.0f / %.0f",
-                                scoreValue, pitchListener.getMaxScore()));
-                        double multiplier = ScoreTracker.multiplierFor(streak);
-                        streakLabel.setText(String.format("STREAK: %d\u00D7 (\u00D7%.2f) \uD83D\uDD25",
-                                streak, multiplier));
-                    });
-                }
-
-                @Override
-                public void onNoteResult(int noteIndex, boolean correct, int detectedMidiNote) {
-                    Platform.runLater(() -> {
-                        if (noteIndex < 0 || noteIndex >= noteElements.size()) return;
-                        // On Easy the cursor steps with the played notes, not the beat.
-                        if (scheduledPlayback != null) {
-                            scheduledPlayback.onNotePlayed(noteIndex);
-                        }
-                        MusicElement element = noteElements.get(noteIndex);
-                        if (element == null) return;
-                        if (scheduledPlayback != null) {
-                            scheduledPlayback.releaseHighlight(element);
-                        }
-                        if (!settings.isShowFeedback()) return;
-                        if (correct) {
-                            sheetMusicView.highlight(element, Color.web("#2bbf73"));
-                        } else {
-                            // Gray = expected score note, red notehead = pitch actually played.
-                            sheetMusicView.highlight(element, Color.web("#9aa0a6"));
-                            if (detectedMidiNote >= 0) {
-                                int writtenMidi = SheetMusicView.writtenMidiFromConcert(
-                                        detectedMidiNote, transposeSemitones);
-                                sheetMusicView.showDetectedNote(element, writtenMidi,
-                                        Color.web("#ef6b6b"));
-                            }
-                        }
-                    });
-                }
-
-                @Override
-                public void onPerformanceComplete() {
-                    Platform.runLater(Main.this::onExerciseComplete);
-                }
-
-                @Override
-                public void onFirstNoteDetected(double frequencyHz, double confidence,
-                                                long timestampNs) {
-                    // Runs on the mic thread: stamp the shared clock before the
-                    // listener scores this onset, then hand UI work to FX.
-                    Main.this.onFirstNoteDetected(frequencyHz, confidence, timestampNs);
-                }
-
-                @Override
-                public void onPerformanceReset() {
-                    Platform.runLater(() -> sheetMusicView.clearAllHighlights());
-                }
-            });
+            pitchListener.setUiCallback(createPitchUiCallback());
             micInput.addListener(pitchListener);
 
             loadBtn.setDisable(tunerActive);
@@ -1292,6 +1234,68 @@ public class Main extends Application {
             showDemoNoteResults();
         }
 
+    }
+
+    private PitchProcessorListener.UiCallback createPitchUiCallback() {
+        return new PitchProcessorListener.UiCallback() {
+            @Override
+            public void onScoreUpdate(double scoreValue, int streak, int maxStreak) {
+                Platform.runLater(() -> {
+                    scoreLabel.setText(String.format("SCORE: %04.0f / %.0f",
+                            scoreValue, pitchListener.getMaxScore()));
+                    double multiplier = ScoreTracker.multiplierFor(streak);
+                    streakLabel.setText(String.format("STREAK: %d\u00D7 (\u00D7%.2f) \uD83D\uDD25",
+                            streak, multiplier));
+                });
+            }
+
+            @Override
+            public void onNoteResult(int noteIndex, boolean correct, int detectedMidiNote) {
+                Platform.runLater(() -> {
+                    if (noteIndex < 0 || noteIndex >= noteElements.size()) return;
+                    // On Easy the cursor steps with the played notes, not the beat.
+                    if (scheduledPlayback != null) {
+                        scheduledPlayback.onNotePlayed(noteIndex);
+                    }
+                    MusicElement element = noteElements.get(noteIndex);
+                    if (element == null) return;
+                    if (scheduledPlayback != null) {
+                        scheduledPlayback.releaseHighlight(element);
+                    }
+                    if (!settings.isShowFeedback()) return;
+                    if (correct) {
+                        sheetMusicView.highlight(element, Color.web("#2bbf73"));
+                    } else {
+                        // Gray = expected score note, red notehead = pitch actually played.
+                        sheetMusicView.highlight(element, Color.web("#9aa0a6"));
+                        if (detectedMidiNote >= 0) {
+                            int writtenMidi = SheetMusicView.writtenMidiFromConcert(
+                                    detectedMidiNote, transposeSemitones);
+                            sheetMusicView.showDetectedNote(element, writtenMidi,
+                                    Color.web("#ef6b6b"));
+                        }
+                    }
+                });
+            }
+
+            @Override
+            public void onPerformanceComplete() {
+                Platform.runLater(Main.this::onExerciseComplete);
+            }
+
+            @Override
+            public void onFirstNoteDetected(double frequencyHz, double confidence,
+                                            long timestampNs) {
+                // Runs on the mic thread: stamp the shared clock before the
+                // listener scores this onset, then hand UI work to FX.
+                Main.this.onFirstNoteDetected(frequencyHz, confidence, timestampNs);
+            }
+
+            @Override
+            public void onPerformanceReset() {
+                Platform.runLater(() -> sheetMusicView.clearAllHighlights());
+            }
+        };
     }
 
     private void startMic() {
