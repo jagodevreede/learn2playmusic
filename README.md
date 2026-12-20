@@ -91,12 +91,14 @@ adjustable judging windows, dark theme) are accepted but not wired up yet.
 MuseScore exports are lightly pre-processed before engraving: long editorial
 `slurring may be omitted...` notes that overlap the staff are removed, and when
 the file only has playback tempo (`<sound tempo=...>`) a visible `♩ = N` mark
-is engraved (merged with any existing `Allegro`-style tempo words).
+is engraved (merged with an `Allegro`-style tempo word in the first measure
+when present).
 
 ### Tuner screen
 Click the tuning-fork icon in the bottom-right HUD (the same icon returns from
 the tuner). The microphone starts automatically at launch. The tuner
-uses the same microphone input, finds the closest equal-tempered note (A4 = 440 Hz),
+uses the same microphone input, finds the closest equal-tempered note using the
+selected A4 reference pitch (440 Hz by default),
 and shows the cents deviation on a ±50 ¢ meter: green = in tune (±5 ¢),
 amber = close (±25 ¢), red = off. Stop/Start controls remain in the tuner footer.
 Scoring is paused while the tuner is open. The note is shown as written for
@@ -138,8 +140,35 @@ quality and breaks the multiplier — the maximum cannot be reached early.
 - **Hard**: right note at the right time (±30ms full, ±150ms max) — the "real tempo" rule.
 - Pitch: ±50¢ full credit, falls to 0 by ±200¢ (Easy uses ±50¢ as the pass window).
 
+Live scoring currently skips rests and bases its attainable cap on pitched
+notes only; silence during rests is not yet judged. Offline scoring has rest
+slots, but the file aligner currently supplies silence for them rather than
+checking raw YIN detections. This avoids treating accompaniment or note decay in
+an exported mix as a played note, but means a note played during an offline rest
+is not detected as an error yet.
+
 ## Audio-file Scoring (unit test / offline)
-`FilePitchDetector` runs YIN pitch detection over an MP3/WAV file, aligns detections to the score's expected note start times (nearest-in-time detection matching expected MIDI), and scores via `ScoringEngine`. It handles transposing instruments (e.g., baritone sax = down 21 semitones) automatically from the MusicXML `<transpose>` element. The included fixture (`the b on sax.mxl` + `the b on sax.mp3`, a recording of 16 notes) reaches its length-aware cap on Easy/Medium; its live timing does not satisfy Hard's ±30 ms window. Audio fixtures are stored as MP3 to avoid large binaries in git: use **MPEG-1 Layer III, 44.1 kHz, mono, 64 kbps CBR**, so the existing `mp3spi` test dependency can decode them. The Flight of the Bumblebee fixture was converted from stereo/24 kHz with its ~100 ms lead-in trimmed, so its notes line up with the score at the default ±150 ms onset window. `FilePitchDetector` itself only reads WAV, so the test decodes the MP3 to 16-bit PCM in a temp dir first (it also down-mixes stereo to mono, should you add such a fixture). `MusicPieceScoringIntegrationTest` is parameterized over the `.mxl` + `.mp3` fixture pairs in `pieces()` — same assertions, different input and different expected results ("the b on sax" reaches 80/80; the Bumblebee take reaches 500/500; "Pomp and Circumstance" (a direct score export) reaches 225/225 — rests are observed as silence rather than judged as missed notes). A wrong-note case is checked for each pair, and a separate parameterized test prints the max scores (per difficulty) of every `.mxl` in `core/src/test/resources`; add a `PieceCase` entry when dropping in a new pair.
+`FilePitchDetector` runs YIN pitch detection over a WAV file, aligns detections to
+the score's expected note start times (nearest-in-time detection matching
+expected MIDI), and scores via `ScoringEngine`. It handles transposing
+instruments (e.g., baritone sax = down 21 semitones) automatically from the
+MusicXML `<transpose>` element. The included fixture (`the b on sax.mxl` + `the b
+on sax.mp3`, a recording of 16 notes) reaches its length-aware cap on Easy/Medium;
+its live timing does not satisfy Hard's ±30 ms window. Audio fixtures are stored
+as MP3 to avoid large binaries in git: use **MPEG-1 Layer III, 44.1 kHz, mono,
+64 kbps CBR**, so the existing `mp3spi` test dependency can decode them. The
+Flight of the Bumblebee fixture was converted from stereo/24 kHz with its ~100 ms
+lead-in trimmed, so its notes line up with the score at the default ±150 ms onset
+window. The test decodes fixture MP3s to 16-bit PCM WAV files in a temp directory
+first (it also down-mixes stereo to mono, should you add such a fixture).
+`MusicPieceScoringIntegrationTest` is parameterized over the `.mxl` + `.mp3`
+fixture pairs in `pieces()` — same assertions, different input and different
+expected results ("the b on sax" reaches 80/80; the Bumblebee take reaches
+500/500; "Pomp and Circumstance" (a direct score export) reaches 225/225, with
+rest slots currently assumed silent). A wrong-note case is checked for each
+pair, and a separate parameterized test prints the max scores (per difficulty)
+of every `.mxl` in `core/src/test/resources`; add a `PieceCase` entry when
+dropping in a new pair.
 
 To convert a recording into a compatible fixture (mono, 44.1 kHz, MP3 64 kbps CBR):
 
