@@ -33,16 +33,11 @@ public class PitchProcessorListener implements MicInput.PitchListener {
     public interface UiCallback {
         void onScoreUpdate(double score, int streak, int maxStreak);
 
-        /** Fired for every detected note so the sheet can show green/red feedback. */
-        default void onNoteResult(int noteIndex, boolean correct) { }
-
         /**
          * Fired for every detected note with the detected concert MIDI pitch,
          * so the sheet can place the played note when the expected one is wrong.
          */
-        default void onNoteResult(int noteIndex, boolean correct, int detectedMidiNote) {
-            onNoteResult(noteIndex, correct);
-        }
+        void onNoteResult(int noteIndex, boolean correct, int detectedMidiNote);
 
         /** Fired when a new performance starts so old note colors can be cleared. */
         default void onPerformanceReset() { }
@@ -85,7 +80,6 @@ public class PitchProcessorListener implements MicInput.PitchListener {
     private volatile boolean hasAccepted = false;
     private volatile double lastFrequencyHz = 0;
     private volatile boolean noteActive = false;
-    private volatile int acceptedCount = 0;
 
     // Stability-gate candidate: a possible onset whose pitch has not yet held
     // steady long enough to be judged. Guarded by `synchronized` on the
@@ -144,10 +138,6 @@ public class PitchProcessorListener implements MicInput.PitchListener {
         }
     }
 
-    public boolean isAwaitingFirstNote() {
-        return awaitingFirstNote;
-    }
-
     /** Choose how strictly a performance is judged (also resets the score). */
     public void setDifficulty(Difficulty difficulty) {
         this.difficulty = difficulty;
@@ -161,7 +151,6 @@ public class PitchProcessorListener implements MicInput.PitchListener {
         this.lastFrequencyHz = 0;
         this.noteActive = false;
         clearCandidate();
-        this.acceptedCount = 0;
         this.completed = false;
         this.noteIndex.set(0);
         this.tracker = new ScoreTracker(expectedNotes.size(), difficulty);
@@ -333,7 +322,6 @@ public class PitchProcessorListener implements MicInput.PitchListener {
                 pitchCentsDeviation, timingMsDeviation, difficulty);
 
         tracker.add(scored);
-        acceptedCount++;
         lastAcceptedNs = timestampNs;
         hasAccepted = true;
         lastFrequencyHz = frequencyHz;
@@ -377,10 +365,6 @@ public class PitchProcessorListener implements MicInput.PitchListener {
         // MIDI note number from frequency: 69 = A4 = 440 Hz.
         double midi = 69.0 + 12.0 * (Math.log(frequencyHz / 440.0) / Math.log(2.0));
         return (int) Math.round(midi);
-    }
-
-    public int getDetectedCount() {
-        return acceptedCount;
     }
 
     @Override

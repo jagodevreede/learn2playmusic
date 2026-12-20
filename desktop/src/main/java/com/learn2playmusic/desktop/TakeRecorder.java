@@ -51,11 +51,6 @@ public final class TakeRecorder {
         this.lastTakeNumber = highestExistingTake();
     }
 
-    /** Number that the next take will use (1 when the folder is empty). */
-    public synchronized int nextTakeNumber() {
-        return lastTakeNumber + 1;
-    }
-
     /** Start capturing a take; returns the MP3 file name it will be saved as. */
     public synchronized String startTake() throws IOException {
         if (activeWav != null) throw new IllegalStateException("A take is already in progress");

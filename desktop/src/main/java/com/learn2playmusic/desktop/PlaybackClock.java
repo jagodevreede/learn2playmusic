@@ -49,10 +49,6 @@ public final class PlaybackClock {
         return beatOneNs != NOT_STARTED;
     }
 
-    public long getBeatOneNs() {
-        return beatOneNs;
-    }
-
     /** Milliseconds elapsed since beat 1 (0 when the clock has not started). */
     public long elapsedMs(long nowNs) {
         if (!isRunning()) return 0;

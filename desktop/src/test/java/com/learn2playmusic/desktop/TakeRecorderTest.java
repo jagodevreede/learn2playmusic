@@ -25,8 +25,9 @@ class TakeRecorderTest {
         Files.writeString(dir.resolve("my-score-3.mp3"), "old");
         Files.writeString(dir.resolve("another-score-9.mp3"), "old");
 
-        TakeRecorder recorder = new TakeRecorder(new MicInput(), dir, "My Score!");
-        assertEquals(4, recorder.nextTakeNumber());
+        TakeRecorder recorder = new TakeRecorder(new FakeMic(), dir, "My Score!");
+        assertEquals("my-score-4.mp3", recorder.startTake());
+        recorder.cancelTake();
         assertEquals("my-score", TakeRecorder.sanitize("My Score!"));
         assertEquals(dir, recorder.getOutputDir());
     }
@@ -38,8 +39,9 @@ class TakeRecorderTest {
         Files.writeString(dir.resolve("my-score-2-score-63.mp3"), "old");
         Files.writeString(dir.resolve("my-score-5-score-0.mp3"), "old");
 
-        TakeRecorder recorder = new TakeRecorder(new MicInput(), dir, "My Score!");
-        assertEquals(6, recorder.nextTakeNumber());
+        TakeRecorder recorder = new TakeRecorder(new FakeMic(), dir, "My Score!");
+        assertEquals("my-score-6.mp3", recorder.startTake());
+        recorder.cancelTake();
     }
 
     /** Mic stand-in that stages the take WAV without opening an audio device. */
@@ -80,8 +82,9 @@ class TakeRecorderTest {
     @Test
     void emptyFolderStartsAtTakeOne() throws Exception {
         TakeRecorder recorder = new TakeRecorder(
-                new MicInput(), tempDir.resolve("new"), "Flight of the Bumblebee");
-        assertEquals(1, recorder.nextTakeNumber());
+                new FakeMic(), tempDir.resolve("new"), "Flight of the Bumblebee");
+        assertEquals("flight-of-the-bumblebee-1.mp3", recorder.startTake());
+        recorder.cancelTake();
         assertEquals("flight-of-the-bumblebee",
                 TakeRecorder.sanitize("Flight of the Bumblebee"));
         assertEquals("recording", TakeRecorder.sanitize("!!!"));
@@ -93,7 +96,7 @@ class TakeRecorderTest {
         Path mp3 = tempDir.resolve("take.mp3");
         writeHalfSecondSine(wav);
 
-        Mp3Converter.encode(wav, mp3);
+        Mp3Converter.encode(wav, mp3, 0);
 
         assertTrue(Files.size(mp3) > 100, "MP3 should contain encoded frames");
         byte[] header = new byte[4];
@@ -118,7 +121,7 @@ class TakeRecorderTest {
         Path trimmed = tempDir.resolve("trimmed.mp3");
         writeWav(wav, 17640, 17640);  // 0.4 s silence + 0.4 s tone
 
-        Mp3Converter.encode(wav, full);
+        Mp3Converter.encode(wav, full, 0);
         Mp3Converter.encode(wav, trimmed, 200_000_000L);  // drop 0.2 s
 
         assertTrue(Files.size(trimmed) < Files.size(full) - 100,

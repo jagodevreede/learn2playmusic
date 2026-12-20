@@ -23,10 +23,6 @@ public final class Mp3Converter {
 
     private Mp3Converter() { }
 
-    public static void encode(Path wav, Path mp3) throws Exception {
-        encode(wav, mp3, 0);
-    }
-
     /**
      * @param trimLeadNs nanoseconds of leading audio to drop (removes silence
      *                   before a first-note trigger); clamped to zero
