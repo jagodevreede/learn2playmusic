@@ -277,6 +277,14 @@ public final class StartupView extends VBox {
                     settings.applyValue(SessionSettings.KEY_TEMPO, "auto");
                 } else {
                     settings.applyValue(SessionSettings.KEY_TEMPO, v);
+                    if (!v.equals(bpmField.getText())) {
+                        refreshing = true;
+                        try {
+                            bpmField.setText(v);
+                        } finally {
+                            refreshing = false;
+                        }
+                    }
                 }
                 settings.clearCliOverride(SessionSettings.KEY_TEMPO);
                 syncTempoNote();

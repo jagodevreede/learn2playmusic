@@ -707,8 +707,8 @@ public class Main extends Application {
         boolean running = micInput != null && micInput.isRunning();
         micToggleBtn.setGraphic(micGlyph(running));
         micToggleBtn.pseudoClassStateChanged(MIC_ON, running);
-        Tooltip tooltip = new Tooltip(running ? "Mic on \u2013 click to stop" : "Mic off \u2013 click to start");
-        micToggleBtn.setTooltip(tooltip);
+        setTooltipText(micToggleBtn,
+                running ? "Mic on \u2013 click to stop" : "Mic off \u2013 click to start");
         micToggleBtn.setAccessibleText("Microphone: " + (running ? "on" : "off") + " (click to toggle)");
     }
 
@@ -734,10 +734,24 @@ public class Main extends Application {
         boolean recording = isRecording();
         recordToggleBtn.setGraphic(recordGlyph(recording));
         recordToggleBtn.pseudoClassStateChanged(RECORDING, recording);
-        recordToggleBtn.setTooltip(new Tooltip(recording
-                ? "Recording \u2013 click to stop" : "Not recording \u2013 click to record"));
+        setTooltipText(recordToggleBtn, recording
+                ? "Recording \u2013 click to stop" : "Not recording \u2013 click to record");
         recordToggleBtn.setAccessibleText(
                 "Recording: " + (recording ? "on" : "off") + " (click to toggle)");
+    }
+
+    /** Update a control's tooltip text without replacing the Tooltip instance. */
+    private static void setTooltipText(javafx.scene.control.Control control, String text) {
+        if (text == null) {
+            control.setTooltip(null);
+            return;
+        }
+        Tooltip tooltip = control.getTooltip();
+        if (tooltip == null) {
+            control.setTooltip(new Tooltip(text));
+        } else {
+            tooltip.setText(text);
+        }
     }
 
     /** Toggle the shared microphone from the HUD icon. */
@@ -1037,8 +1051,8 @@ public class Main extends Application {
 
     private void updateCountInBoxAvailability() {
         countInBox.setDisable(runState != RunState.IDLE || !settings.isCountInAvailable());
-        countInBox.setTooltip(settings.isCountInAvailable() ? null
-                : new Tooltip("Count-in is not available when starting on the first note."));
+        setTooltipText(countInBox, settings.isCountInAvailable() ? null
+                : "Count-in is not available when starting on the first note.");
     }
 
     /** Disable every control that must stay fixed for the whole run. */
@@ -1046,7 +1060,7 @@ public class Main extends Application {
         playBtn.setDisable(disabled);
         stopBtn.setDisable(!disabled);
         metroStartBtn.setDisable(disabled);
-        metroStopBtn.setDisable(disabled);
+        metroStopBtn.setDisable(disabled || metronome == null);
         tempoBox.setDisable(disabled);
         soundBox.setDisable(disabled);
         difficultyBox.setDisable(disabled);
