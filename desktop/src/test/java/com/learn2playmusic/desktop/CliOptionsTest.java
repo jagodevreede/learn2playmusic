@@ -43,11 +43,18 @@ class CliOptionsTest {
     @Test
     void cliOverridesAreOneOffUnlessEditedInTheUi() throws IOException {
         Path file = tempDir.resolve("settings.properties");
-        SessionSettings saved = SessionSettings.defaults();
-        saved.save(file);
+        SessionSettings.defaults().save(file);
 
         CliOptions cli = CliOptions.parse(new String[]{
-                "--difficulty", "hard", "--tempo", "180", "--score", "/tmp/cli.mxl"});
+                "--score", "/tmp/cli.mxl", "--mode", "free",
+                "--start-mic=false", "--start-click=true",
+                "--tempo", "180", "--metro-sound", "WOODBLOCK", "--count-in", "4",
+                "--difficulty", "hard", "--pitch-cents", "70", "--timing-ms", "40",
+                "--mic-device", "USB Mic", "--ref-pitch", "442", "--theme", "dark",
+                "--zoom", "200", "--feedback=false", "--remember=false",
+                "--record=true", "--record-dir", "/tmp/cli-takes", "--mic-gain", "-9",
+                "--tuner-instrument", "alto-sax"});
+        assertFalse(cli.hasErrors(), () -> String.join(", ", cli.errors));
         SessionSettings s = SessionSettings.load(file);
         cli.applyTo(s);
         assertEquals(Difficulty.HARD, s.getDifficulty());
@@ -56,7 +63,25 @@ class CliOptionsTest {
         // Saving as-is must not change the persisted file.
         s.save(file);
         SessionSettings reloaded = SessionSettings.load(file);
+        assertEquals(SessionSettings.defaults().getMode(), reloaded.getMode());
+        assertTrue(reloaded.isStartMic());
+        assertFalse(reloaded.isStartClick());
+        assertEquals(SessionSettings.TempoSource.AUTO, reloaded.getTempoSource());
+        assertEquals(Metronome.Sound.CLICK, reloaded.getMetronomeSound());
+        assertEquals(2, reloaded.getCountInBars());
         assertEquals(Difficulty.EASY, reloaded.getDifficulty());
+        assertEquals(50, reloaded.getPitchCents());
+        assertEquals(30, reloaded.getTimingMs());
+        assertEquals("System default", reloaded.getMicDevice());
+        assertEquals(440.0, reloaded.getReferencePitchHz());
+        assertEquals(SessionSettings.Theme.LIGHT, reloaded.getTheme());
+        assertTrue(reloaded.isFitWidth());
+        assertTrue(reloaded.isShowFeedback());
+        assertTrue(reloaded.isRemember());
+        assertFalse(reloaded.isRecord());
+        assertEquals("", reloaded.getRecordDir());
+        assertEquals(0.0, reloaded.getMicGainDb());
+        assertEquals(TransposingInstrument.BARITONE_SAX, reloaded.getTunerInstrument());
         assertNull(reloaded.getScorePath());
 
         // Once the user edits the field, the new value becomes the saved default.

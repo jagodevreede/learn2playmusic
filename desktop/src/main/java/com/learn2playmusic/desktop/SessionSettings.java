@@ -126,34 +126,28 @@ public final class SessionSettings {
     /** Save all non-CLI-overridden values to disk. */
     public void save(Path path) throws IOException {
         Properties p = new Properties();
-        put(p, KEY_SCORE);
+        put(p, KEY_SCORE, scorePath);
         p.setProperty("recent-scores", String.join("|", recentScores));
-        put(p, KEY_MODE);
-        p.setProperty(KEY_START_MIC, Boolean.toString(startMic));
-        p.setProperty(KEY_START_CLICK, Boolean.toString(startClick));
-        p.setProperty(KEY_TEMPO, tempoSource == TempoSource.AUTO
+        put(p, KEY_MODE, mode.name().replace('_', '-').toLowerCase(Locale.ROOT));
+        put(p, KEY_START_MIC, Boolean.toString(startMic));
+        put(p, KEY_START_CLICK, Boolean.toString(startClick));
+        put(p, KEY_TEMPO, tempoSource == TempoSource.AUTO
                 ? "auto" : trimNumber(manualBpm));
-        put(p, KEY_METRO_SOUND);
-        p.setProperty(KEY_COUNT_IN, Integer.toString(countInBars));
-        put(p, KEY_DIFFICULTY);
-        p.setProperty(KEY_PITCH_CENTS, Integer.toString(pitchCents));
-        p.setProperty(KEY_TIMING_MS, Integer.toString(timingMs));
-        put(p, KEY_MIC_DEVICE);
-        p.setProperty(KEY_REF_PITCH, trimNumber(referencePitchHz));
-        put(p, KEY_THEME);
-        put(p, KEY_TUNER_INSTRUMENT);
-        p.setProperty(KEY_ZOOM, fitWidth ? "fit" : Integer.toString(zoomPercent));
-        p.setProperty(KEY_FEEDBACK, Boolean.toString(showFeedback));
-        p.setProperty(KEY_REMEMBER, Boolean.toString(remember));
-        if (!hasCliOverride(KEY_RECORD)) {
-            p.setProperty(KEY_RECORD, Boolean.toString(record));
-        }
-        if (!hasCliOverride(KEY_RECORD_DIR)) {
-            p.setProperty(KEY_RECORD_DIR, recordDir);
-        }
-        if (!hasCliOverride(KEY_MIC_GAIN)) {
-            p.setProperty(KEY_MIC_GAIN, trimNumber(micGainDb));
-        }
+        put(p, KEY_METRO_SOUND, metronomeSound.name());
+        put(p, KEY_COUNT_IN, Integer.toString(countInBars));
+        put(p, KEY_DIFFICULTY, difficulty.name());
+        put(p, KEY_PITCH_CENTS, Integer.toString(pitchCents));
+        put(p, KEY_TIMING_MS, Integer.toString(timingMs));
+        put(p, KEY_MIC_DEVICE, micDevice);
+        put(p, KEY_REF_PITCH, trimNumber(referencePitchHz));
+        put(p, KEY_THEME, theme.name().toLowerCase(Locale.ROOT));
+        put(p, KEY_TUNER_INSTRUMENT, tunerInstrument.key());
+        put(p, KEY_ZOOM, fitWidth ? "fit" : Integer.toString(zoomPercent));
+        put(p, KEY_FEEDBACK, Boolean.toString(showFeedback));
+        put(p, KEY_REMEMBER, Boolean.toString(remember));
+        put(p, KEY_RECORD, Boolean.toString(record));
+        put(p, KEY_RECORD_DIR, recordDir);
+        put(p, KEY_MIC_GAIN, trimNumber(micGainDb));
 
         Path parent = path.toAbsolutePath().getParent();
         if (parent != null) Files.createDirectories(parent);
@@ -162,19 +156,9 @@ public final class SessionSettings {
         }
     }
 
-    private void put(Properties p, String key) {
-        if (hasCliOverride(key)) return;
-        switch (key) {
-            case KEY_SCORE -> { if (scorePath != null) p.setProperty(key, scorePath); }
-            case KEY_MODE -> p.setProperty(key,
-                    mode.name().replace('_', '-').toLowerCase(Locale.ROOT));
-            case KEY_METRO_SOUND -> p.setProperty(key, metronomeSound.name());
-            case KEY_DIFFICULTY -> p.setProperty(key, difficulty.name());
-            case KEY_MIC_DEVICE -> p.setProperty(key, micDevice);
-            case KEY_THEME -> p.setProperty(key, theme.name().toLowerCase(Locale.ROOT));
-            case KEY_TUNER_INSTRUMENT -> p.setProperty(key, tunerInstrument.key());
-            default -> { }
-        }
+    private void put(Properties p, String key, String value) {
+        if (value == null || hasCliOverride(key)) return;
+        p.setProperty(key, value);
     }
 
     private static String trimNumber(double value) {
@@ -311,7 +295,7 @@ public final class SessionSettings {
         } catch (NumberFormatException ex) {
             throw new IllegalArgumentException("Invalid " + name + ": " + value);
         }
-        if (parsed < min || parsed > max) {
+        if (!Double.isFinite(parsed) || parsed < min || parsed > max) {
             throw new IllegalArgumentException(name + " must be between " + min + " and " + max);
         }
         return parsed;

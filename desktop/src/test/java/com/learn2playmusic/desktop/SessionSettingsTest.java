@@ -110,6 +110,10 @@ class SessionSettingsTest {
         assertThrows(IllegalArgumentException.class,
                 () -> s.applyValue(SessionSettings.KEY_DIFFICULTY, "impossible"));
         assertThrows(IllegalArgumentException.class,
+                () -> s.applyValue(SessionSettings.KEY_TEMPO, "NaN"));
+        assertThrows(IllegalArgumentException.class,
+                () -> s.applyValue(SessionSettings.KEY_REF_PITCH, "NaN"));
+        assertThrows(IllegalArgumentException.class,
                 () -> s.applyValue("unknown", "1"));
     }
 
