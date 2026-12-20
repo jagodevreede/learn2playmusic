@@ -144,6 +144,16 @@ class CliOptionsTest {
     }
 
     @Test
+    void reportsInvalidValuesAtParseTime() {
+        CliOptions cli = CliOptions.parse(new String[]{
+                "--tempo", "999", "--count-in", "3", "--mic-gain", "NaN",
+                "--record=maybe"});
+        assertTrue(cli.hasErrors());
+        assertEquals(4, cli.errors.size());
+        assertTrue(cli.overrides.isEmpty());
+    }
+
+    @Test
     void helpAndResetFlagsAreRecognised() {
         CliOptions cli = CliOptions.parse(new String[]{"--help", "--reset-settings",
                 "--settings-file=/tmp/custom.properties"});

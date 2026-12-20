@@ -170,7 +170,14 @@ public class Main extends Application {
         } else {
             settings = SessionSettings.load(settingsPath);
         }
-        cli.applyTo(settings);  // one-off overrides, never persisted
+        try {
+            cli.applyTo(settings);  // one-off overrides, never persisted
+        } catch (IllegalArgumentException ex) {
+            System.err.println(ex.getMessage());
+            System.err.println(cli.usage());
+            Platform.exit();
+            return;
+        }
         if (Boolean.getBoolean("demo.tuner")) {
             settings.setMode(SessionSettings.Mode.TUNER);
         }

@@ -98,7 +98,7 @@ public final class CliOptions {
                 value = args[index + 1];
                 lastConsumedValue = true;
             }
-            overrides.put(name, value);
+            recordOverride(name, value);
         } else if (BOOLEAN_KEYS.contains(name)) {
             String value = "true";
             if (inlineValue != null) {
@@ -109,10 +109,20 @@ public final class CliOptions {
                 value = args[index + 1];
                 lastConsumedValue = true;
             }
-            overrides.put(name, value);
+            recordOverride(name, value);
         } else {
             errors.add("Unknown option: --" + name);
         }
+    }
+
+    private void recordOverride(String name, String value) {
+        try {
+            SessionSettings.defaults().applyValue(name, value);
+        } catch (IllegalArgumentException ex) {
+            errors.add("--" + name + ": " + ex.getMessage());
+            return;
+        }
+        overrides.put(name, value);
     }
 
     /** Apply validated overrides on top of the given settings. */
