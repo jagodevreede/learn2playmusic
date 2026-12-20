@@ -4,7 +4,7 @@
 
 ## Build / verify
 
-- Build/launch commands: see README. Use its `mvn -q install` step — `mvn ... -pl desktop` alone can't resolve `core` on a fresh clone.
+- Build/launch commands and the core install sequence: see README.
 - Test all: `mvn -q test`
 - Single test: `mvn -q -pl core -Dtest=MusicXmlParserTest test`. For a desktop test use `mvn -q -pl desktop -am -Dtest=CliOptionsTest -Dsurefire.failIfNoSpecifiedTests=false test` — without that last flag, `-am` fails because `core` has no test matching the filter.
 - No CI workflows, formatter/lint/typecheck config, or Maven wrapper here. Don't invent those commands.
