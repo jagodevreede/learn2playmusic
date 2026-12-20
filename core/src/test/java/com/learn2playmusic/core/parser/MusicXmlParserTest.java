@@ -66,4 +66,16 @@ class MusicXmlParserTest {
                 """ + PART);
         assertEquals(96.0, score.getTempoBpm(), 0.01);
     }
+
+    @Test
+    void readsVoiceChildElement() throws Exception {
+        Score score = parse("""
+                <defaults><divisions>4</divisions></defaults>
+                <part id="P1"><measure number="1">
+                  <note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration>
+                    <voice>2</voice><type>quarter</type></note>
+                </measure></part>
+                """);
+        assertEquals(2, score.getNotes().get(0).voice);
+    }
 }

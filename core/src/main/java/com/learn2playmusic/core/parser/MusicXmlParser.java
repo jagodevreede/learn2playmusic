@@ -296,12 +296,12 @@ public final class MusicXmlParser {
             type = typeNode.getTextContent().trim();
         }
 
-        // Voice number (for potential future multi‑voice support)
+        // Voice number (for potential future multi-voice support)
         int voice = 1;
-        org.w3c.dom.Node voiceNode = noteNode.getAttributes().getNamedItem("voice");
-        if (voiceNode != null && !voiceNode.getNodeValue().isEmpty()) {
+        String voiceText = textOf(findFirstElement(noteNode, "voice"));
+        if (!voiceText.isEmpty()) {
             try {
-                voice = Integer.parseInt(voiceNode.getNodeValue());
+                voice = Integer.parseInt(voiceText);
             } catch (NumberFormatException ignored) {}
         }
 
