@@ -36,13 +36,6 @@
             <version>2.5</version>
         </dependency>
 
-        <!-- Sheetmusic4J core for MusicXML model (no JavaFX) -->
-        <dependency>
-            <groupId>com.sheetmusic4j</groupId>
-            <artifactId>core</artifactId>
-            <version>0.0.5</version>
-        </dependency>
-
         <!-- JUnit 5 for tests -->
         <dependency>
             <groupId>org.junit.jupiter</groupId>
