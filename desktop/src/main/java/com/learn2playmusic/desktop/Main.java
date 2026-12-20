@@ -1186,6 +1186,21 @@ public class Main extends Application {
             if (currentScreen == Screen.PRACTICE) {
                 titleLabel.setText(title);
             }
+            // Rebuild an existing recorder so new takes use the new score's title
+            // (and stop any take that was running for the previous score).
+            if (takeRecorder != null) {
+                if (takeRecorder.isRecording()) {
+                    stopRecordingTake();
+                }
+                Path recordingDir = takeRecorder.getOutputDir();
+                try {
+                    takeRecorder = new TakeRecorder(micInput, recordingDir, loadedTitle);
+                } catch (IOException ex) {
+                    takeRecorder = null;
+                    statusLabel.setText("Could not prepare recordings: " + ex.getMessage());
+                }
+                updateRecordingUi();
+            }
 
             // 2) Render the sheet music (page color stays white).
             sheetMusicView.clearAllHighlights();
