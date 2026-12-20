@@ -94,7 +94,7 @@ class TakeRecorderTest {
     void encodesWavToMp3() throws Exception {
         Path wav = tempDir.resolve("take.wav");
         Path mp3 = tempDir.resolve("take.mp3");
-        writeHalfSecondSine(wav);
+        writeWav(wav, 0, 22050);
 
         Mp3Converter.encode(wav, mp3, 0);
 
@@ -143,17 +143,4 @@ class TakeRecorderTest {
         }
     }
 
-    private static void writeHalfSecondSine(Path wav) throws Exception {
-        int frames = 22050;
-        byte[] pcm = new byte[frames * 2];  // 16-bit mono
-        for (int i = 0; i < frames; i++) {
-            short value = (short) (Math.sin(2 * Math.PI * 440 * i / 44100.0) * 12000);
-            pcm[2 * i] = (byte) value;
-            pcm[2 * i + 1] = (byte) (value >> 8);
-        }
-        try (AudioInputStream in = new AudioInputStream(
-                new ByteArrayInputStream(pcm), Mp3Converter.PCM_FORMAT, frames)) {
-            AudioSystem.write(in, AudioFileFormat.Type.WAVE, wav.toFile());
-        }
-    }
 }
