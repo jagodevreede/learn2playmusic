@@ -5,11 +5,13 @@ import com.learn2playmusic.core.model.Score;
 import com.learn2playmusic.core.parser.MusicXmlParser;
 import com.learn2playmusic.core.scoring.Difficulty;
 import com.learn2playmusic.core.scoring.ScoreTracker;
+import com.sheetmusic4j.core.model.Chord;
 import com.sheetmusic4j.core.model.MusicElement;
 
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.css.PseudoClass;
+import javafx.embed.swing.SwingFXUtils;
 import javafx.event.ActionEvent;
 import javafx.event.EventHandler;
 import javafx.geometry.Bounds;
@@ -21,9 +23,11 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ChoiceBox;
+import javafx.scene.control.Control;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tooltip;
+import javafx.scene.image.WritableImage;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -40,6 +44,7 @@ import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 
+import javax.imageio.ImageIO;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -716,7 +721,7 @@ public class Main extends Application {
     }
 
     /** Update a control's tooltip text without replacing the Tooltip instance. */
-    private static void setTooltipText(javafx.scene.control.Control control, String text) {
+    private static void setTooltipText(Control control, String text) {
         if (text == null) {
             control.setTooltip(null);
             return;
@@ -1574,7 +1579,7 @@ public class Main extends Application {
                 int expectedMidi = 60;
                 if (element instanceof com.sheetmusic4j.core.model.Note note) {
                     expectedMidi = note.pitch().toMidiNumber();
-                } else if (element instanceof com.sheetmusic4j.core.model.Chord chord
+                } else if (element instanceof Chord chord
                         && !chord.notes().isEmpty()) {
                     expectedMidi = chord.notes().get(0).pitch().toMidiNumber();
                 }
@@ -1595,13 +1600,12 @@ public class Main extends Application {
     private void takeSnapshot(String path) {
         try {
             Node root = scene.getRoot();
-            javafx.scene.image.WritableImage img = new javafx.scene.image.WritableImage(
+            WritableImage img = new WritableImage(
                     (int) Math.ceil(root.getBoundsInLocal().getWidth()),
                     (int) Math.ceil(root.getBoundsInLocal().getHeight()));
             root.snapshot(null, img);
-            java.io.File f = new java.io.File(path);
-            javax.imageio.ImageIO.write(
-                    javafx.embed.swing.SwingFXUtils.fromFXImage(img, null), "png", f);
+            File f = new File(path);
+            ImageIO.write(SwingFXUtils.fromFXImage(img, null), "png", f);
             System.out.println("Snapshot saved to " + path);
         } catch (Exception ex) {
             ex.printStackTrace();
