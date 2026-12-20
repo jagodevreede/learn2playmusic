@@ -33,7 +33,6 @@ public class ScheduledPlayback {
     private final List<Note> pitchedNotes = new ArrayList<>();
     private final int divisions;
     private final PlaybackSheetView sheetMusicView;
-    private final double tempoBpm;
 
     private final int barsBefore;   // count-in bars (0 = none)
     private final int beatsPerBar;  // beats per bar (default 4)
@@ -52,14 +51,13 @@ public class ScheduledPlayback {
     private volatile int playbackBeat = 0;    // beats elapsed since stepping began (1-based)
 
     public ScheduledPlayback(List<Note> expectedNotes, int divisions,
-                             double tempoBpm, PlaybackSheetView sheetMusicView,
+                             PlaybackSheetView sheetMusicView,
                              int barsBefore) {
         this.expectedNotes = new ArrayList<>(expectedNotes);
         for (Note note : expectedNotes) {
             if (!note.isRest) pitchedNotes.add(note);
         }
         this.divisions = divisions;
-        this.tempoBpm = tempoBpm;
         this.sheetMusicView = sheetMusicView;
         this.barsBefore = Math.max(0, barsBefore);
         this.beatsPerBar = 4;
@@ -215,21 +213,5 @@ public class ScheduledPlayback {
         double endQuarters = pitchedNotes.get(pitchedIndex).endTick / (double) divisions;
         sheetMusicView.setCursorQuarters(endQuarters);
         sheetMusicView.scrollToQuarters(endQuarters);
-    }
-
-    public boolean isRunning() {
-        return running;
-    }
-
-    public int getCurrentNoteIndex() {
-        return currentNoteIndex;
-    }
-
-    public boolean isCountingDown() {
-        return running && !countdownDone;
-    }
-
-    public int getCountdownBeat() {
-        return countdownBeat;
     }
 }

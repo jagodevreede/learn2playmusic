@@ -372,27 +372,11 @@ public class PitchProcessorListener implements MicInput.PitchListener {
         return tracker == null ? 0.0 : tracker.getMaxScore();
     }
 
-    public int getCurrentStreak() {
-        return tracker == null ? 0 : tracker.getCurrentStreak();
-    }
-
-    public int getMaxStreak() {
-        return tracker == null ? 0 : tracker.getMaxStreak();
-    }
-
     private int noteFromFrequency(double frequencyHz) {
         if (frequencyHz <= 0) return -1;
         // MIDI note number from frequency: 69 = A4 = 440 Hz.
         double midi = 69.0 + 12.0 * (Math.log(frequencyHz / 440.0) / Math.log(2.0));
         return (int) Math.round(midi);
-    }
-
-    /** Cents deviation of a frequency from the nearest equal-tempered pitch. */
-    public static double centsFromNearest(double frequencyHz) {
-        if (frequencyHz <= 0) return 0;
-        double midi = 69.0 + 12.0 * (Math.log(frequencyHz / 440.0) / Math.log(2.0));
-        double nearest = Math.round(midi);
-        return (midi - nearest) * 100.0;
     }
 
     public int getDetectedCount() {

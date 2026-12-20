@@ -43,7 +43,7 @@ class ScheduledPlaybackTest {
     void easyModeDoesNotMarkNotesOnMetronomeBeats() {
         FakeSheetView view = new FakeSheetView();
         ScheduledPlayback playback = new ScheduledPlayback(
-                List.of(noteAtBeatOne()), 1, 120, view, 0);
+                List.of(noteAtBeatOne()), 1, view, 0);
         playback.start();
 
         playback.onBeat(1, false);
@@ -58,7 +58,7 @@ class ScheduledPlaybackTest {
     void timedModesStillMarkNotesOnMetronomeBeats() {
         FakeSheetView view = new FakeSheetView();
         ScheduledPlayback playback = new ScheduledPlayback(
-                List.of(noteAtBeatOne()), 1, 120, view, 0);
+                List.of(noteAtBeatOne()), 1, view, 0);
         playback.start();
 
         playback.onBeat(1, true);
@@ -75,7 +75,7 @@ class ScheduledPlaybackTest {
         ScheduledPlayback playback = new ScheduledPlayback(
                 List.of(noteAtBeatOne(),
                         new Note(62, 587.33, 1, 2, false, 1, "quarter", "D", 0, 4)),
-                1, 120, view, 0);
+                1, view, 0);
         playback.setCursorFollowsPlayedNotes(true);
         playback.start();
 
@@ -97,7 +97,7 @@ class ScheduledPlaybackTest {
     void playedNotesDoNotMoveBeatDrivenCursor() {
         FakeSheetView view = new FakeSheetView();
         ScheduledPlayback playback = new ScheduledPlayback(
-                List.of(noteAtBeatOne()), 1, 120, view, 0);
+                List.of(noteAtBeatOne()), 1, view, 0);
         playback.start();
 
         playback.onNotePlayed(0);

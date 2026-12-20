@@ -40,7 +40,6 @@ public final class TakeRecorder {
     private long startedNs;
     private long trimLeadNs;
     private Future<?> lastEncoding;
-    private int savedCount;
 
     public TakeRecorder(MicInput mic, Path outputDir, String scoreTitle) throws IOException {
         this.mic = mic;
@@ -138,7 +137,6 @@ public final class TakeRecorder {
         activeFileName = null;
         long trim = trimLeadNs;
         trimLeadNs = 0;
-        savedCount++;
         if (wav == null) return target;
         lastEncoding = encoder.submit(() -> encodeAndClean(wav, target, trim));
         return target;
@@ -150,10 +148,6 @@ public final class TakeRecorder {
 
     public Path getOutputDir() {
         return outputDir;
-    }
-
-    public synchronized int getSavedCount() {
-        return savedCount;
     }
 
     /** Wait for queued conversions (used on shutdown so no take is truncated). */

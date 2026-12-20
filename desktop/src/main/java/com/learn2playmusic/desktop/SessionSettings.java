@@ -340,12 +340,9 @@ public final class SessionSettings {
     public Mode getMode() { return mode; }
     public void setMode(Mode mode) { this.mode = mode; }
     public boolean isStartMic() { return startMic; }
-    public void setStartMic(boolean startMic) { this.startMic = startMic; }
     public boolean isStartClick() { return startClick; }
-    public void setStartClick(boolean startClick) { this.startClick = startClick; }
     public TempoSource getTempoSource() { return tempoSource; }
     public double getManualBpm() { return manualBpm; }
-    public void setManualBpm(double manualBpm) { this.manualBpm = manualBpm; }
     public Metronome.Sound getMetronomeSound() { return metronomeSound; }
     public int getCountInBars() { return countInBars; }
     /** Count-in is meaningless when the score starts on the player's first note. */
@@ -361,15 +358,10 @@ public final class SessionSettings {
     public boolean isFitWidth() { return fitWidth; }
     public int getZoomPercent() { return zoomPercent; }
     public boolean isShowFeedback() { return showFeedback; }
-    public void setShowFeedback(boolean showFeedback) { this.showFeedback = showFeedback; }
     public boolean isRemember() { return remember; }
-    public void setRemember(boolean remember) { this.remember = remember; }
     public boolean isRecord() { return record; }
-    public void setRecord(boolean record) { this.record = record; }
     public String getRecordDir() { return recordDir; }
     public void setRecordDir(String recordDir) { this.recordDir = recordDir; }
     public double getMicGainDb() { return micGainDb; }
-    public void setMicGainDb(double micGainDb) { this.micGainDb = micGainDb; }
     public TransposingInstrument getTunerInstrument() { return tunerInstrument; }
-    public void setTunerInstrument(TransposingInstrument tunerInstrument) { this.tunerInstrument = tunerInstrument; }
 }

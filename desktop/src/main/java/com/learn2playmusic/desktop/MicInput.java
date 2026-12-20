@@ -9,7 +9,6 @@ import be.tarsos.dsp.pitch.PitchDetectionHandler;
 import be.tarsos.dsp.pitch.PitchDetectionResult;
 
 import javax.sound.sampled.AudioFileFormat;
-import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioInputStream;
 import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.LineUnavailableException;
@@ -41,13 +40,10 @@ public class MicInput {
     /** Dispatcher/YIN buffer; the two must match or YIN sees only a slice of each event. */
     static final int BUFFER_SIZE = 1024;
     static final int OVERLAP = 512;
-    /** PCM format of the staged WAV a take is recorded to (16-bit little-endian). */
-    static final AudioFormat PCM_FORMAT = new AudioFormat(44100.0f, 16, 1, true, false);
     /** Raw mic samples at/above this magnitude are clipped at the ADC. */
     static final float CLIP_THRESHOLD = 0.999f;
 
     private AudioDispatcher dispatcher;
-    private PitchProcessor pitchProcessor;
     private RecordingProcessor recorder;
     private final GainLevelProcessor gainProcessor = new GainLevelProcessor(this::notifyLevel);
     private final List<PitchListener> listeners = new CopyOnWriteArrayList<>();
@@ -100,8 +96,8 @@ public class MicInput {
             dispatcher.addAudioProcessor(gainProcessor);
 
             // Create pitch processor (YIN algorithm) with callback
-            pitchProcessor = new PitchProcessor(PitchProcessor.PitchEstimationAlgorithm.YIN,
-                    44100, 1024, new PitchDetectionHandler() {
+            PitchProcessor pitchProcessor = new PitchProcessor(PitchProcessor.PitchEstimationAlgorithm.YIN,
+                    SAMPLE_RATE, BUFFER_SIZE, new PitchDetectionHandler() {
                 @Override
                 public void handlePitch(PitchDetectionResult pitchDetectionResult, AudioEvent audioEvent) {
                     float pitch = pitchDetectionResult.getPitch();
@@ -220,10 +216,6 @@ public class MicInput {
         gainProcessor.setGainDb(gainDb);
     }
 
-    public double getGainDb() {
-        return gainProcessor.getGainDb();
-    }
-
     static double clampGainDb(double gainDb) {
         return Math.max(SessionSettings.MIC_GAIN_MIN_DB,
                 Math.min(SessionSettings.MIC_GAIN_MAX_DB, gainDb));
@@ -265,14 +257,6 @@ public class MicInput {
 
         void setGainDb(double gainDb) {
             gainLinear = gainDbToLinear(gainDb);
-        }
-
-        double getGainDb() {
-            return 20.0 * Math.log10(gainLinear);
-        }
-
-        double getGainLinear() {
-            return gainLinear;
         }
 
         @Override
@@ -356,7 +340,7 @@ public class MicInput {
                 long frames = Files.size(rawFile) / 2;
                 try (InputStream in = Files.newInputStream(rawFile);
                      OutputStream out = Files.newOutputStream(wavFile)) {
-                    AudioSystem.write(new AudioInputStream(in, PCM_FORMAT, frames),
+                    AudioSystem.write(new AudioInputStream(in, Mp3Converter.PCM_FORMAT, frames),
                             AudioFileFormat.Type.WAVE, out);
                 }
             } catch (IOException ex) {

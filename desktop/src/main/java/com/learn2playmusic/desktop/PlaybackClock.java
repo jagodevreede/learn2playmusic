@@ -34,11 +34,6 @@ public final class PlaybackClock {
         this.beatPeriodMs = periodMs;
     }
 
-    /** Called by the metronome when beat 1 actually fires. */
-    public void markBeatOne(long timestampNs) {
-        this.beatOneNs = timestampNs;
-    }
-
     /**
      * Stamp beat 1 only if nothing has stamped it yet. Used when a run is
      * triggered by the player's first note: the mic timestamp wins over the
@@ -52,10 +47,6 @@ public final class PlaybackClock {
 
     public boolean isRunning() {
         return beatOneNs != NOT_STARTED;
-    }
-
-    public int getCountInBeats() {
-        return countInBeats;
     }
 
     public long getBeatOneNs() {

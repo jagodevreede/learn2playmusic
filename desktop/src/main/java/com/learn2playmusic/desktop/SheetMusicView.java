@@ -111,11 +111,6 @@ public class SheetMusicView implements PlaybackSheetView {
         sheetView.setViewportHeight(Math.min(viewportHeight, contentHeight));
     }
 
-    /** Loads and displays the score at the given path. */
-    public void load(Path path) {
-        load(path, null, Double.NaN);
-    }
-
     /**
      * Loads a score, cleaning up problematic MuseScore directions and engraving
      * a visible tempo mark so the displayed page matches the app header.
@@ -131,10 +126,6 @@ public class SheetMusicView implements PlaybackSheetView {
         detectedNotes.clear();
         detectedNoteLayer.getChildren().clear();
         sheetView.setScore(score);
-    }
-
-    public SheetView getSheetView() {
-        return sheetView;
     }
 
     /** Sets the zoom factor for the sheet music display. */
@@ -418,20 +409,9 @@ public class SheetMusicView implements PlaybackSheetView {
         detectedNoteLayer.getChildren().clear();
     }
 
-    /** Removes only the red detected-note overlays (keeps score highlights). */
-    public void clearDetectedNotes() {
-        detectedNotes.clear();
-        detectedNoteLayer.getChildren().clear();
-    }
-
     /** Sets the playback cursor position (in quarter-note units). */
     public void setCursorQuarters(double quarters) {
         sheetView.cursorTimeProperty().set(quarters);
-    }
-
-    /** Returns the sheetmusic4j playback timeline for the loaded score. */
-    public com.sheetmusic4j.engraving.layout.PlaybackTimeline getTimeline() {
-        return sheetView.getTimeline();
     }
 
     /** Returns all sounding note anchors (notes with pitch) in score order. */

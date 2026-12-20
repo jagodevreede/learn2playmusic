@@ -34,7 +34,6 @@ public class Metronome {
     private static final int KICK_DURATION_MS = 140;
 
     private final double bpm;
-    private volatile Sound sound;
     private volatile byte[] normalBuffer;  // standard beat
     private volatile byte[] accentBuffer;  // downbeat (beat 1 of each measure)
     private volatile byte[] kickBuffer;     // count-in beats, never silent
@@ -53,14 +52,6 @@ public class Metronome {
         void onBeat(int beatNumber);
     }
 
-    public Metronome(double bpm, Sound sound) {
-        this(bpm, sound, 0, null);
-    }
-
-    public Metronome(double bpm) {
-        this(bpm, Sound.CLICK);
-    }
-
     /**
      * @param countInBeats number of leading beats played as a kick (audible even
      *                     when the selected sound is NONE)
@@ -68,7 +59,6 @@ public class Metronome {
      */
     public Metronome(double bpm, Sound sound, int countInBeats, PlaybackClock clock) {
         this.bpm = bpm;
-        this.sound = sound;
         this.countInBeats = Math.max(0, countInBeats);
         this.clock = clock;
         this.normalBuffer = buildBuffer(sound, CLICK_DURATION_MS, false);
@@ -225,24 +215,5 @@ public class Metronome {
 
     public boolean isRunning() {
         return running;
-    }
-
-    public Sound getSound() {
-        return sound;
-    }
-
-    /** Change the sound on the fly (used to switch from count-in kick to the selected sound). */
-    public void setSound(Sound newSound) {
-        this.sound = newSound;
-        this.normalBuffer = buildBuffer(newSound, CLICK_DURATION_MS, false);
-        this.accentBuffer = buildBuffer(newSound, Math.max(CLICK_DURATION_MS + 40, KICK_DURATION_MS), true);
-    }
-
-    public double getBpm() {
-        return bpm;
-    }
-
-    public int getBeatCount() {
-        return beatCount.get();
     }
 }

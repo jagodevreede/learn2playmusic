@@ -5,7 +5,6 @@ import com.learn2playmusic.core.model.Score;
 import com.learn2playmusic.core.parser.MusicXmlParser;
 import com.learn2playmusic.core.scoring.Difficulty;
 import com.learn2playmusic.core.scoring.ScoreTracker;
-import com.learn2playmusic.core.scoring.ScoringEngine;
 import com.sheetmusic4j.core.model.MusicElement;
 
 import javafx.application.Application;
@@ -1240,11 +1239,8 @@ public class Main extends Application {
                 @Override
                 public void onScoreUpdate(double scoreValue, int streak, int maxStreak) {
                     Platform.runLater(() -> {
-                        double max = pitchListener == null
-                                ? ScoringEngine.maxScore(difficultyBox.getValue(),
-                                        pitchedNoteCount())
-                                : pitchListener.getMaxScore();
-                        scoreLabel.setText(String.format("SCORE: %04.0f / %.0f", scoreValue, max));
+                        scoreLabel.setText(String.format("SCORE: %04.0f / %.0f",
+                                scoreValue, pitchListener.getMaxScore()));
                         double multiplier = ScoreTracker.multiplierFor(streak);
                         streakLabel.setText(String.format("STREAK: %d\u00D7 (\u00D7%.2f) \uD83D\uDD25",
                                 streak, multiplier));
@@ -1355,14 +1351,6 @@ public class Main extends Application {
         statusLabel.setText(takeMessage == null ? "Mic stopped" : takeMessage + " \u00b7 Mic stopped");
     }
 
-    private int pitchedNoteCount() {
-        int count = 0;
-        for (Note note : expectedNotes) {
-            if (!note.isRest) count++;
-        }
-        return count;
-    }
-
     /** Create and start a metronome against the clock's current beat-1 stamp. */
     private void createAndStartMetronome(int countInBeats) {
         createAndStartMetronome(countInBeats, false);
@@ -1452,7 +1440,7 @@ public class Main extends Application {
 
         runState = RunState.RUNNING;
         scheduledPlayback = new ScheduledPlayback(
-                expectedNotes, divisions, tempoBpm, sheetMusicView, barsBefore);
+                expectedNotes, divisions, sheetMusicView, barsBefore);
         // Easy judges pitch only: the cursor must not follow the metronome.
         scheduledPlayback.setCursorFollowsPlayedNotes(
                 difficultyBox.getValue() == Difficulty.EASY);
@@ -1541,7 +1529,7 @@ public class Main extends Application {
         // so the click and cursor line up with the note that triggered the run.
         createAndStartMetronome(0, true);
         scheduledPlayback = new ScheduledPlayback(
-                expectedNotes, divisions, tempoBpm, sheetMusicView, 0);
+                expectedNotes, divisions, sheetMusicView, 0);
         scheduledPlayback.setCursorFollowsPlayedNotes(
                 difficultyBox.getValue() == Difficulty.EASY);
         scheduledPlayback.start();
@@ -1648,29 +1636,19 @@ public class Main extends Application {
      * deviation in cents so the bars and scale reflect the live performance.
      */
     private static final class LevelMeter extends HBox {
-        private final Rectangle[] bars;
         private static final int[] HEIGHTS = {7, 11, 15, 19, 14, 10, 7, 5, 3};
 
         LevelMeter() {
             super(3);
-            bars = new Rectangle[HEIGHTS.length];
-            for (int i = 0; i < HEIGHTS.length; i++) {
+            for (int height : HEIGHTS) {
                 StackPane slot = new StackPane();
                 slot.setPrefSize(3, 20);
-                Rectangle bar = new Rectangle(3, HEIGHTS[i], Color.web("#2bbf73"));
+                Rectangle bar = new Rectangle(3, height, Color.web("#2bbf73"));
                 StackPane.setAlignment(bar, Pos.BOTTOM_CENTER);
-                bars[i] = bar;
                 slot.getChildren().add(bar);
                 getChildren().add(slot);
             }
             setAlignment(Pos.CENTER_LEFT);
-        }
-
-        void setLevel(double level01) {
-            int lit = (int) Math.round(Math.max(0, Math.min(1, level01)) * bars.length);
-            for (int i = 0; i < bars.length; i++) {
-                bars[i].setFill(Color.web(i < lit ? "#2bbf73" : "#414548"));
-            }
         }
     }
 
