@@ -20,6 +20,8 @@ public final class PitchMath {
     }
 
     public static double midiToFrequency(double midiNote, double referenceA4Hz) {
+        if (!Double.isFinite(midiNote) || !Double.isFinite(referenceA4Hz)
+                || referenceA4Hz <= 0) return Double.NaN;
         return referenceA4Hz * Math.pow(2.0, (midiNote - A4_MIDI) / 12.0);
     }
 
@@ -29,7 +31,8 @@ public final class PitchMath {
     }
 
     public static double frequencyToMidi(double frequencyHz, double referenceA4Hz) {
-        if (frequencyHz <= 0 || referenceA4Hz <= 0) return Double.NaN;
+        if (!Double.isFinite(frequencyHz) || frequencyHz <= 0
+                || !Double.isFinite(referenceA4Hz) || referenceA4Hz <= 0) return Double.NaN;
         return A4_MIDI + 12.0 * Math.log(frequencyHz / referenceA4Hz) / LN_2;
     }
 
@@ -52,7 +55,8 @@ public final class PitchMath {
 
     /** Signed cents between two frequencies (positive when {@code frequencyHz} is higher). */
     public static double centsBetween(double frequencyHz, double referenceHz) {
-        if (frequencyHz <= 0 || referenceHz <= 0) return Double.NaN;
+        if (!Double.isFinite(frequencyHz) || frequencyHz <= 0
+                || !Double.isFinite(referenceHz) || referenceHz <= 0) return Double.NaN;
         return 1200.0 * Math.log(frequencyHz / referenceHz) / LN_2;
     }
 }
