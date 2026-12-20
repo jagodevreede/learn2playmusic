@@ -24,16 +24,6 @@ public class Score {
     private final double transposeSemitones;
 
     public Score(int divisions, List<Measure> measures,
-                 List<Note> notes, double tempoBpm, String title) {
-        this.divisions = divisions;
-        this.measures = new ArrayList<>(measures);
-        this.notes = new ArrayList<>(notes);
-        this.tempoBpm = tempoBpm;
-        this.title = title;
-        this.transposeSemitones = 0.0;
-    }
-
-    public Score(int divisions, List<Measure> measures,
                  List<Note> notes, double tempoBpm, String title, double transposeSemitones) {
         this.divisions = divisions;
         this.measures = new ArrayList<>(measures);

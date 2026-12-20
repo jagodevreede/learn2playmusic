@@ -64,7 +64,7 @@ public class DifficultyScoringTest {
         }
         List<Measure> measures = new ArrayList<>();
         measures.add(new Measure(1, notes));
-        return new Score(4, measures, notes, 60.0, "Test");
+        return new Score(4, measures, notes, 60.0, "Test", 0.0);
     }
 
     @Test

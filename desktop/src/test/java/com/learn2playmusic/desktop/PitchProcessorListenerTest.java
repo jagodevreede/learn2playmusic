@@ -35,14 +35,14 @@ class PitchProcessorListenerTest {
             notes.add(new Note(midiNotes[i], freqs[i], i * 4, 4, false, 1,
                     "quarter", "C", 0, 4));
         }
-        Score score = new Score(4, List.of(new Measure(1, notes)), notes, 60.0, "Test");
+        Score score = new Score(4, List.of(new Measure(1, notes)), notes, 60.0, "Test", 0.0);
         return new PitchProcessorListener(score);
     }
 
     private static PitchProcessorListener listenerWithOneNote() {
         Note note = new Note(60, C4_HZ, 0, 4, false, 1, "quarter", "C", 0, 4);
         Score score = new Score(4, List.of(new Measure(1, List.of(note))),
-                List.of(note), 60.0, "Test");
+                List.of(note), 60.0, "Test", 0.0);
         return new PitchProcessorListener(score);
     }
 

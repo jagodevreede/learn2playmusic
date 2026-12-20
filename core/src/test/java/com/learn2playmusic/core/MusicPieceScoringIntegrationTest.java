@@ -7,7 +7,6 @@ import com.learn2playmusic.core.scoring.Difficulty;
 import com.learn2playmusic.core.scoring.ScoreResult;
 import com.learn2playmusic.core.scoring.ScoringEngine;
 import org.assertj.core.api.SoftAssertions;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -52,28 +51,23 @@ class MusicPieceScoringIntegrationTest {
             "flight-of-the-bumblebee-nikolai-rimsky-korsakov-saxophone-Baritone_Saxophone_first_part.mxl";
     private static final String PompMxl = "Pomp and Circumstance no1.mxl";
 
-    /**
-     * One MusicXML + MP3 pair with its expected values. {@code perfect} means
-     * every note is right and Easy reaches the cap; otherwise {@code minEasyScore}
-     * is the floor a correct decode of the fixture must clear (a real take can
-     * still have an occasional YIN octave error).
-     */
+    /** One MusicXML + MP3 pair with its expected values. */
     private record PieceCase(String mxl, String mp3, int noteCount, double tempo,
-                             double transpose, double minEasyScore, boolean perfect) { }
+                             double transpose) { }
 
     @TempDir
     Path tempDir;
 
     static Stream<Arguments> pieces() {
         return Stream.of(
-                Arguments.of(new PieceCase(BACH, "the b on sax.mp3", 16, 80.0, -21.0, 80.0, true)),
+                Arguments.of(new PieceCase(BACH, "the b on sax.mp3", 16, 80.0, -21.0)),
                 Arguments.of(new PieceCase(BumblebeeMxl,
                         "flight-of-the-bumblebee-nikolai-rimsky-korsakov-saxophone-Baritone_Saxophone_first_part.mp3",
-                        128, 144.0, -21.0, 500.0, true)),
+                        128, 144.0, -21.0)),
                 // A direct export of the score: all 41 pitched notes are right
                 // and the 4 rests are observed as silence, so it reaches the cap.
                 Arguments.of(new PieceCase(PompMxl, "Pomp and Circumstance no1.mp3",
-                        45, 120.0, -21.0, 225.0, true)));
+                        45, 120.0, -21.0)));
     }
 
     private static File fixture(String name) throws Exception {
@@ -150,20 +144,11 @@ class MusicPieceScoringIntegrationTest {
 
         assertThat(result.maxPossibleScore).isEqualTo(cap, offset(0.01));
         assertThat(result.finalScore).as("decoded recording score")
-                .isGreaterThan(pieceCase.minEasyScore() - 0.01) // allow float rounding at the cap
-                .isLessThanOrEqualTo(cap);
-        if (pieceCase.perfect()) {
-            assertThat(result.finalScore).isEqualTo(cap, offset(0.01));
-            assertThat(result.streakLength).isEqualTo(score.getNotes().size());
-            assertThat(result.hadStreak).isTrue();
-            for (int i = 0; i < result.notes.length; i++) {
-                assertThat(result.notes[i].wasCorrect).as("note %d", i).isTrue();
-            }
-        } else {
-            assertThat(result.streakLength).as("a long take should keep a streak going").isPositive();
-            assertThat(result.notes).as("nearly every note should be right")
-                    .filteredOn(note -> note.wasCorrect)
-                    .hasSizeGreaterThan((int) (result.notes.length * 0.9));
+                .isEqualTo(cap, offset(0.01));
+        assertThat(result.streakLength).isEqualTo(score.getNotes().size());
+        assertThat(result.hadStreak).isTrue();
+        for (int i = 0; i < result.notes.length; i++) {
+            assertThat(result.notes[i].wasCorrect).as("note %d", i).isTrue();
         }
     }
 

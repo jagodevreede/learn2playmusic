@@ -25,14 +25,14 @@ public class ScoreEvaluationTest {
         notes.add(new Note(62, 293.665, 4, 8, false, 1, "quarter", "D", 0, 4));
         List<Measure> measures = new ArrayList<>();
         measures.add(new Measure(1, notes));
-        Score score = new Score(4, measures, notes, 60.0, "Test");
+        Score score = new Score(4, measures, notes, 60.0, "Test", 0.0);
 
         int[][] detectedNotes = {
                 {0, 60},
                 {1000, 62}
         };
 
-        ScoreResult result = ScoringEngine.evaluatePerformance(score, detectedNotes);
+        ScoreResult result = ScoringEngine.evaluatePerformance(score, detectedNotes, Difficulty.HARD);
         System.out.println(result);
         assertEquals(ScoringEngine.maxScore(Difficulty.HARD, 2), result.finalScore, 0.01);
         assertEquals(2, result.streakLength);
@@ -45,11 +45,11 @@ public class ScoreEvaluationTest {
         notes.add(new Note(60, 261.626, 0, 4, false, 1, "quarter", "C", 0, 4));
         List<Measure> measures = new ArrayList<>();
         measures.add(new Measure(1, notes));
-        Score score = new Score(4, measures, notes, 60.0, "Test");
+        Score score = new Score(4, measures, notes, 60.0, "Test", 0.0);
 
         int[][] detectedNotes = {{-1, -1}};
 
-        ScoreResult result = ScoringEngine.evaluatePerformance(score, detectedNotes);
+        ScoreResult result = ScoringEngine.evaluatePerformance(score, detectedNotes, Difficulty.HARD);
         System.out.println(result);
         assertEquals(0.0, result.baseScore, 0.01);
         assertEquals(0.0, result.finalScore, 0.01);
@@ -65,7 +65,7 @@ public class ScoreEvaluationTest {
         notes.add(new Note(62, 293.665, 8, 12, false, 1, "quarter", "D", 0, 4));
         List<Measure> measures = new ArrayList<>();
         measures.add(new Measure(1, notes));
-        Score score = new Score(4, measures, notes, 60.0, "Test");
+        Score score = new Score(4, measures, notes, 60.0, "Test", 0.0);
 
         int[][] detectedNotes = {{0, 60}, {-1, -1}, {2000, 62}};
 
@@ -83,7 +83,7 @@ public class ScoreEvaluationTest {
         notes.add(new Note(62, 293.665, 8, 12, false, 1, "quarter", "D", 0, 4));
         List<Measure> measures = new ArrayList<>();
         measures.add(new Measure(1, notes));
-        Score score = new Score(4, measures, notes, 60.0, "Test");
+        Score score = new Score(4, measures, notes, 60.0, "Test", 0.0);
 
         int[][] detectedNotes = {{0, 60}, {1000, 60}, {2000, 62}};
 
@@ -100,14 +100,14 @@ public class ScoreEvaluationTest {
         notes.add(new Note(62, 293.665, 4, 8, false, 1, "quarter", "D", 0, 4));
         List<Measure> measures = new ArrayList<>();
         measures.add(new Measure(1, notes));
-        Score score = new Score(4, measures, notes, 60.0, "Test");
+        Score score = new Score(4, measures, notes, 60.0, "Test", 0.0);
 
         int[][] detectedNotes = {
                 {0, 60},
                 {-1, -1}
         };
 
-        ScoreResult result = ScoringEngine.evaluatePerformance(score, detectedNotes);
+        ScoreResult result = ScoringEngine.evaluatePerformance(score, detectedNotes, Difficulty.HARD);
         System.out.println(result);
         assertEquals(ScoringEngine.maxScore(Difficulty.HARD, 2) / 2.05,
                 result.finalScore, 0.01);

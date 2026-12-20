@@ -136,11 +136,6 @@ public final class ScoringEngine {
         return 1.0 - (double) (abs - fullCredit) / (max - fullCredit);
     }
 
-    /** Evaluate a full performance using the hard rules. */
-    public static ScoreResult evaluatePerformance(Score score, int[][] detectedNotes) {
-        return evaluatePerformance(score, detectedNotes, Difficulty.HARD);
-    }
-
     /**
      * Evaluate a full performance against a sequence of detected notes.
      *
