@@ -14,19 +14,20 @@ import com.learn2playmusic.core.scoring.ScoreResult;
 import com.learn2playmusic.core.scoring.Difficulty;
 import com.learn2playmusic.core.scoring.ScoringEngine;
 
+import javax.sound.sampled.UnsupportedAudioFileException;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Offline pitch/onset detection over an audio file (WAV or MP3) using TarsosDSP,
+ * Offline pitch/onset detection over a WAV file using TarsosDSP,
  * aligned against a parsed {@link Score} and scored via {@link ScoringEngine}.
  *
  * <p>Usage:
  * <pre>{@code
  * Score score = MusicXmlParser.parse(new File("piece.mxl"));
- * ScoreResult r = FilePitchDetector.scoreAudio(new File("take.mp3"), score);
+ * ScoreResult r = FilePitchDetector.scoreAudio(new File("take.wav"), score);
  * System.out.println(r);
  * }</pre>
  */
@@ -60,7 +61,7 @@ public final class FilePitchDetector {
 
     /** Run YIN pitch detection over the whole file; returns detections in time order. */
     public static List<Detection> detect(File audioFile)
-            throws IOException, javax.sound.sampled.UnsupportedAudioFileException {
+            throws IOException, UnsupportedAudioFileException {
         List<Detection> detections = new ArrayList<>();
         AudioDispatcher dispatcher = AudioDispatcherFactory.fromFile(audioFile, BUFFER_SIZE, OVERLAP);
         float sampleRate = dispatcher.getFormat().getSampleRate();
@@ -142,29 +143,31 @@ public final class FilePitchDetector {
 
     /** Detect pitch on an audio file and score it using the hard rules. */
     public static ScoreResult scoreAudio(File audioFile, Score score)
-            throws IOException, javax.sound.sampled.UnsupportedAudioFileException {
+            throws IOException, UnsupportedAudioFileException {
         return scoreAudio(audioFile, score, Difficulty.HARD);
     }
 
     /** Detect pitch on an audio file and score it with the selected difficulty. */
     public static ScoreResult scoreAudio(File audioFile, Score score, Difficulty difficulty)
-            throws IOException, javax.sound.sampled.UnsupportedAudioFileException {
+            throws IOException, UnsupportedAudioFileException {
         List<Detection> detections = detect(audioFile);
         int[][] aligned = alignToScore(detections, score);
         return ScoringEngine.evaluatePerformance(score, aligned, difficulty);
     }
 
-    /** CLI: {@code FilePitchDetector <audio.mp3|wav> <score.mxl|xml>} */
+    /** CLI: {@code FilePitchDetector <audio.wav> <score.mxl|xml>} */
     public static void main(String[] args) throws Exception {
         if (args.length < 2) {
             System.out.println("Usage: FilePitchDetector <audio-file> <score-file>");
             return;
         }
+        File audioFile = new File(args[0]);
         Score score = MusicXmlParser.parse(new File(args[1]));
-        List<Detection> detections = detect(new File(args[0]));
+        List<Detection> detections = detect(audioFile);
         System.out.println("Detections: " + detections.size());
         for (Detection d : detections) System.out.println("  " + d);
-        ScoreResult result = scoreAudio(new File(args[0]), score);
+        int[][] aligned = alignToScore(detections, score);
+        ScoreResult result = ScoringEngine.evaluatePerformance(score, aligned, Difficulty.HARD);
         System.out.println(result);
     }
 }
