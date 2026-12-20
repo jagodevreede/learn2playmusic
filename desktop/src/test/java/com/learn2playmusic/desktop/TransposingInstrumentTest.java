@@ -1,5 +1,6 @@
 package com.learn2playmusic.desktop;
 
+import com.learn2playmusic.core.music.PitchMath;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -43,5 +44,23 @@ class TransposingInstrumentTest {
         assertEquals("alto-sax", TransposingInstrument.ALTO_SAX.key());
         assertEquals("concert", TransposingInstrument.CONCERT.key());
         assertEquals(60, TransposingInstrument.BARITONE_SAX.writtenMidi(39));
+    }
+
+    @Test
+    void playableRangeUsesSoundingPitchAndLeavesConcertPitchUnrestricted() {
+        assertTrue(TransposingInstrument.BARITONE_SAX.canPlaySoundingMidi(25)); // Db1
+        assertFalse(TransposingInstrument.BARITONE_SAX.canPlaySoundingMidi(24)); // below Db1
+        assertTrue(TransposingInstrument.BARITONE_SAX.canPlaySoundingMidi(69)); // A4
+        assertFalse(TransposingInstrument.BARITONE_SAX.canPlaySoundingMidi(70)); // above A4
+        assertTrue(TransposingInstrument.BARITONE_SAX
+                .canPlaySoundingFrequency(PitchMath.midiToFrequency(48))); // C3
+
+        assertTrue(TransposingInstrument.ALTO_SAX.canPlaySoundingMidi(60)); // C4
+        assertFalse(TransposingInstrument.ALTO_SAX.canPlaySoundingMidi(48)); // C3
+
+        assertTrue(TransposingInstrument.CONCERT.canPlaySoundingMidi(24));
+        assertTrue(TransposingInstrument.CONCERT.canPlaySoundingFrequency(5.0));
+        assertFalse(TransposingInstrument.BARITONE_SAX
+                .canPlaySoundingFrequency(Double.NaN));
     }
 }

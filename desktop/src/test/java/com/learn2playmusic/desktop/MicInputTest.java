@@ -28,6 +28,44 @@ class MicInputTest {
     }
 
     @Test
+    void pitchDurationGateReleasesOnlyAfterFiftyMillisecondsOfStablePitch() {
+        MicInput.PitchDurationGate gate = new MicInput.PitchDurationGate();
+
+        for (long timestampMs : new long[]{0, 12, 24, 36}) {
+            assertTrue(gate.accept(440.0, 0.95, timestampMs * 1_000_000L).isEmpty());
+        }
+
+        List<MicInput.PitchDurationGate.PitchSample> released = gate.accept(
+                440.0, 0.95, MicInput.MIN_PITCH_DURATION_NS);
+        assertEquals(5, released.size());
+        assertEquals(0, released.get(0).timestampNs());
+        assertEquals(MicInput.MIN_PITCH_DURATION_NS, released.get(4).timestampNs());
+
+        List<MicInput.PitchDurationGate.PitchSample> next = gate.accept(
+                440.0, 0.95, 62_000_000L);
+        assertEquals(1, next.size());
+        assertEquals(62_000_000L, next.get(0).timestampNs());
+    }
+
+    @Test
+    void unpitchedFrameRestartsTheMinimumDurationWindow() {
+        MicInput.PitchDurationGate gate = new MicInput.PitchDurationGate();
+        for (long timestampMs : new long[]{0, 12, 24}) {
+            assertTrue(gate.accept(440.0, 0.95, timestampMs * 1_000_000L).isEmpty());
+        }
+
+        gate.onUnpitchedFrame();
+
+        for (long timestampMs : new long[]{36, 48, 60, 72}) {
+            assertTrue(gate.accept(440.0, 0.95, timestampMs * 1_000_000L).isEmpty());
+        }
+        List<MicInput.PitchDurationGate.PitchSample> released = gate.accept(
+                440.0, 0.95, 86_000_000L);
+        assertEquals(5, released.size());
+        assertEquals(36_000_000L, released.get(0).timestampNs());
+    }
+
+    @Test
     void gainProcessorScalesSamplesAndReportsLevel() {
         List<MicInput.Level> levels = new ArrayList<>();
         MicInput.GainLevelProcessor processor = new MicInput.GainLevelProcessor(levels::add);

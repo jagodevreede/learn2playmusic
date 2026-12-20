@@ -5,6 +5,8 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
 
 - **MusicXML Support**: Loads .mxl and .xml files with sheet music rendering
 - **Real-time Pitch Detection**: Uses microphone input with TarsosDSP for saxophone detection
+- **Pitch filtering**: Ignores pitches outside the selected instrument's usual playable range and transients that do not
+  hold a stable pitch for 50 ms
 - **Metronome**: Built-in metronome with adjustable tempo for timing practice
 - **Sound Variants**: CLICK, KICK, RIMSHOT, WOODBLOCK, COWBELL sounds
 - **Scoring System**: length-aware maximum (500/750/1000 by difficulty) with a live streak multiplier
@@ -106,7 +108,14 @@ and shows the cents deviation on a ±50 ¢ meter: green = in tune (±5 ¢),
 amber = close (±25 ¢), red = off. Stop/Start controls remain in the tuner footer.
 Scoring is paused while the tuner is open. The note is shown as written for
 the instrument picked in the dropdown (Baritone Saxophone by default;
-`--tuner-instrument` on the CLI), while the Hz readout stays at concert pitch. The **Mic volume** slider drives
+`--tuner-instrument` on the CLI), while the Hz readout stays at concert pitch.
+That selection also filters the shared mic pitch stream: pitches outside the
+instrument's usual playable range, and pitch readings that do not stay stable
+for at least 50 ms, are treated as silence and do not reach the tuner or
+practice scorer.
+**Concert Pitch** leaves the range unrestricted. This rejects impossible or
+brief pitches, not environmental sounds that happen to fall within the
+instrument's range. The **Mic volume** slider drives
 the macOS system input volume (the Sound settings slider), so the level is
 set before the microphone itself clips — the gauge warns in red when it
 still does. It is left as set when the app quits and affects other apps.

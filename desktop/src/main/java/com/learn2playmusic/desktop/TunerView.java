@@ -193,7 +193,7 @@ public class TunerView extends VBox implements MicInput.PitchListener, MicInput.
         instrumentBox.setValue(instrument);
         instrumentBox.setPrefWidth(260);
         Tooltip.install(instrumentBox, new Tooltip(
-                "Shows the written note for this instrument"));
+                "Shows written pitch; filters out-of-range notes and requires 50 ms of stable pitch"));
         instrumentBox.getSelectionModel().selectedItemProperty().addListener(
                 (obs, oldValue, newValue) -> {
                     if (syncingInstrument || newValue == null) return;

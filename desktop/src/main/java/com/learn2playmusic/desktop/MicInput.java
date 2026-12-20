@@ -4,9 +4,10 @@ import be.tarsos.dsp.AudioDispatcher;
 import be.tarsos.dsp.AudioEvent;
 import be.tarsos.dsp.AudioProcessor;
 import be.tarsos.dsp.io.jvm.AudioDispatcherFactory;
-import be.tarsos.dsp.pitch.PitchProcessor;
 import be.tarsos.dsp.pitch.PitchDetectionHandler;
 import be.tarsos.dsp.pitch.PitchDetectionResult;
+import be.tarsos.dsp.pitch.PitchProcessor;
+import com.learn2playmusic.core.music.PitchMath;
 
 import javax.sound.sampled.AudioFileFormat;
 import javax.sound.sampled.AudioInputStream;
@@ -18,6 +19,7 @@ import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -27,14 +29,16 @@ import java.util.function.Consumer;
  * Captures microphone audio and detects pitch for saxophone.
  * <p>
  * This class uses TarsosDSP for low-latency audio capture and pitch detection.
- * It provides a callback mechanism for when a note is detected, and emits a
- * silence event after a short run of unpitched frames so listeners can reset
- * their note/silence state.
+ * Pitches are range-filtered for the selected instrument and must remain stable
+ * for at least 50 ms before listeners receive them. A short run of unpitched
+ * frames emits a silence event so listeners can reset their note/silence state.
  */
 public class MicInput {
 
     /** Consecutive unpitched frames before {@link PitchListener#onSilence()} fires. */
     private static final int SILENCE_FRAMES = 5;
+    /** Minimum stable pitch duration before any listener receives a detection. */
+    static final long MIN_PITCH_DURATION_NS = 50_000_000L;
 
     static final int SAMPLE_RATE = 44100;
     /** Dispatcher/YIN buffer; the two must match or YIN sees only a slice of each event. */
@@ -49,6 +53,9 @@ public class MicInput {
     private final List<PitchListener> listeners = new CopyOnWriteArrayList<>();
     private final List<LevelListener> levelListeners = new CopyOnWriteArrayList<>();
     private final AtomicBoolean running = new AtomicBoolean(false);
+    private final PitchDurationGate pitchDurationGate = new PitchDurationGate();
+    /** Shared input range selected in the tuner; read on the audio thread. */
+    private volatile TransposingInstrument selectedInstrument = TransposingInstrument.DEFAULT;
 
     private volatile int unpitchedFrames = 0;
     private volatile boolean silenceNotified = true;
@@ -56,7 +63,8 @@ public class MicInput {
     /** Callback interface for when pitch is detected */
     public interface PitchListener {
         /**
-         * Called when a note is detected.
+         * Called after a pitch has remained stable for at least 50 ms. The
+         * timestamp marks the first frame of that pitch, not when it was released.
          *
          * @param timestampNs monotonic timestamp from {@link System#nanoTime()},
          *                    directly comparable with {@link PlaybackClock}
@@ -77,11 +85,76 @@ public class MicInput {
         void onLevel(Level level);
     }
 
+    /** Holds a new pitch until it has remained stable for the minimum duration. */
+    static final class PitchDurationGate {
+        private static final double STABILITY_TOLERANCE_CENTS = 50.0;
+        private static final long MAX_CANDIDATE_GAP_NS = 100_000_000L;
+
+        record PitchSample(double frequencyHz, double confidence, long timestampNs) { }
+
+        private final List<PitchSample> candidate = new ArrayList<>();
+        private long startNs;
+        private long lastNs;
+        private double anchorHz;
+        private boolean qualified;
+
+        /** Empty until qualified; then releases held frames once and streams subsequent ones. */
+        List<PitchSample> accept(double frequencyHz, double confidence, long timestampNs) {
+            boolean candidateLive = anchorHz > 0
+                    && timestampNs >= startNs
+                    && timestampNs - lastNs <= MAX_CANDIDATE_GAP_NS;
+            if (!candidateLive
+                    || Math.abs(PitchMath.centsBetween(frequencyHz, anchorHz))
+                            > STABILITY_TOLERANCE_CENTS) {
+                startCandidate(frequencyHz, confidence, timestampNs);
+                return List.of();
+            }
+
+            lastNs = timestampNs;
+            PitchSample sample = new PitchSample(frequencyHz, confidence, timestampNs);
+            if (qualified) {
+                return List.of(sample);
+            }
+
+            candidate.add(sample);
+            if (timestampNs - startNs < MIN_PITCH_DURATION_NS) {
+                return List.of();
+            }
+
+            qualified = true;
+            List<PitchSample> released = List.copyOf(candidate);
+            candidate.clear();
+            return released;
+        }
+
+        /** Drop an unfinished burst on any unpitched frame; preserve an accepted pitch briefly. */
+        void onUnpitchedFrame() {
+            if (!qualified) reset();
+        }
+
+        void reset() {
+            candidate.clear();
+            startNs = 0;
+            lastNs = 0;
+            anchorHz = 0;
+            qualified = false;
+        }
+
+        private void startCandidate(double frequencyHz, double confidence, long timestampNs) {
+            reset();
+            anchorHz = frequencyHz;
+            startNs = timestampNs;
+            lastNs = timestampNs;
+            candidate.add(new PitchSample(frequencyHz, confidence, timestampNs));
+        }
+    }
+
     /** Start microphone capture */
     public void start() {
         if (running.get()) return;
         unpitchedFrames = 0;
         silenceNotified = true;
+        pitchDurationGate.reset();
 
         try {
             // Three-arg overload is (sampleRate, bufferSize, overlap). The
@@ -101,21 +174,31 @@ public class MicInput {
                 @Override
                 public void handlePitch(PitchDetectionResult pitchDetectionResult, AudioEvent audioEvent) {
                     float pitch = pitchDetectionResult.getPitch();
-                    boolean pitched = pitchDetectionResult.isPitched() && pitch > 0;
-
+                    boolean pitched = pitchDetectionResult.isPitched()
+                            && selectedInstrument.canPlaySoundingFrequency(pitch);
 
                     if (pitched) {
                         unpitchedFrames = 0;
-                        silenceNotified = false;
                         long timestampNs = System.nanoTime();
-                        for (PitchListener listener : listeners) {
-                            listener.onPitchDetected(pitch,
-                                    pitchDetectionResult.getProbability(), timestampNs);
+                        List<PitchDurationGate.PitchSample> released = pitchDurationGate.accept(
+                                pitch, pitchDetectionResult.getProbability(), timestampNs);
+                        if (!released.isEmpty()) {
+                            silenceNotified = false;
+                            for (PitchDurationGate.PitchSample sample : released) {
+                                for (PitchListener listener : listeners) {
+                                    listener.onPitchDetected(sample.frequencyHz(),
+                                            sample.confidence(), sample.timestampNs());
+                                }
+                            }
                         }
-                    } else if (++unpitchedFrames >= SILENCE_FRAMES && !silenceNotified) {
-                        silenceNotified = true;
-                        for (PitchListener listener : listeners) {
-                            listener.onSilence();
+                    } else {
+                        pitchDurationGate.onUnpitchedFrame();
+                        if (++unpitchedFrames >= SILENCE_FRAMES && !silenceNotified) {
+                            silenceNotified = true;
+                            pitchDurationGate.reset();
+                            for (PitchListener listener : listeners) {
+                                listener.onSilence();
+                            }
                         }
                     }
                 }
@@ -214,6 +297,16 @@ public class MicInput {
      */
     public void setGainDb(double gainDb) {
         gainProcessor.setGainDb(gainDb);
+    }
+
+    /**
+     * Set the instrument whose playable range gates pitch callbacks for all
+     * listeners. The raw audio stream and recordings remain unchanged.
+     */
+    public void setSelectedInstrument(TransposingInstrument instrument) {
+        if (instrument != null) {
+            selectedInstrument = instrument;
+        }
     }
 
     static double clampGainDb(double gainDb) {

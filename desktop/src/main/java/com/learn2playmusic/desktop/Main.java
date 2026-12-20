@@ -188,6 +188,7 @@ public class Main extends Application {
 
         // One shared mic feed: the practice scorer and the tuner both listen to it.
         micInput = new MicInput();
+        micInput.setSelectedInstrument(settings.getTunerInstrument());
         // The tuner slider drives the macOS system input volume, which is
         // where clipping happens. The software gain is pinned to 0 dB
         // unless --mic-gain was passed explicitly for this launch: values
@@ -921,6 +922,7 @@ public class Main extends Application {
 
     /** Persist a tuner instrument change (also clears any CLI override). */
     private void onTunerInstrumentChanged(TransposingInstrument instrument) {
+        if (micInput != null) micInput.setSelectedInstrument(instrument);
         settings.applyValue(SessionSettings.KEY_TUNER_INSTRUMENT, instrument.key());
         settings.clearCliOverride(SessionSettings.KEY_TUNER_INSTRUMENT);
         saveSettings();
@@ -1012,6 +1014,7 @@ public class Main extends Application {
         saveSettings();
         syncPanelFromSettings();
         if (micInput != null) micInput.setGainDb(settings.getMicGainDb());
+        if (micInput != null) micInput.setSelectedInstrument(settings.getTunerInstrument());
         if (tunerView != null) tunerView.refreshSystemVolume();
         if (tunerView != null) tunerView.setInstrument(settings.getTunerInstrument());
         if (tunerView != null) tunerView.setReferencePitchHz(settings.getReferencePitchHz());
