@@ -4,8 +4,11 @@ import com.learn2playmusic.core.model.Score;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -77,5 +80,22 @@ class MusicXmlParserTest {
                 </measure></part>
                 """);
         assertEquals(2, score.getNotes().get(0).voice);
+    }
+
+    @Test
+    void parsesUppercaseMxlAndFallsBackToAnXmlEntry() throws Exception {
+        Path file = tempDir.resolve("score.MXL");
+        String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                + "<score-partwise version=\"4.0\">\n" + PART + "\n</score-partwise>\n";
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(file))) {
+            zip.putNextEntry(new ZipEntry("score/main.xml"));
+            zip.write(xml.getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+
+        Score score = MusicXmlParser.parse(file.toFile());
+
+        assertEquals(1, score.getNotes().size());
+        assertEquals(60, score.getNotes().get(0).midiNote);
     }
 }
