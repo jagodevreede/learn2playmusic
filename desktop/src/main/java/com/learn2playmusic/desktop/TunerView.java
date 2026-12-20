@@ -52,6 +52,7 @@ public class TunerView extends VBox implements MicInput.PitchListener, MicInput.
     private final Label centsLabel = label("\u2014 \u00A2", "tuner-cents");
     private final Label freqLabel = label("\u2014 Hz", "tuner-freq");
     private final Label statusLabel = label("Start the mic, then play a sustained note", "tuner-hint");
+    private final Label referencePitchLabel = label("", "tuner-hint");
     private final Label levelLabel = label("Input level \u2014 play a note", "tuner-hint");
     private final Label percentLabel = label("\u2014%", "tuner-freq");
     private final Rectangle needle = new Rectangle(4, 26, Color.web("#414548"));
@@ -63,6 +64,8 @@ public class TunerView extends VBox implements MicInput.PitchListener, MicInput.
 
     /** Instrument whose written pitch is displayed instead of concert pitch. */
     private TransposingInstrument instrument;
+    /** Tuning reference for A4 (Hz); drives the frequency-to-note conversion. */
+    private double referencePitchHz = 440.0;
     /** True while the dropdown is set programmatically; suppresses the callback. */
     private boolean syncingInstrument = false;
 
@@ -79,16 +82,18 @@ public class TunerView extends VBox implements MicInput.PitchListener, MicInput.
     private double shownCents = 0;
     private double shownPeakDb = -96.0;
     /** Last detected concert note, kept so an instrument change can re-render it. */
-    private int lastConcertMidi = -1;
-    private double lastCents = 0;
-    private double lastFreqHz = 0;
+    private volatile int lastConcertMidi = -1;
+    private volatile double lastCents = 0;
+    private volatile double lastFreqHz = 0;
 
     public TunerView(TransposingInstrument initialInstrument,
-                     Consumer<TransposingInstrument> onInstrumentChanged) {
+                     Consumer<TransposingInstrument> onInstrumentChanged,
+                     double referencePitchHz) {
         this.instrument = initialInstrument != null
                 ? initialInstrument : TransposingInstrument.DEFAULT;
         this.onInstrumentChanged = onInstrumentChanged != null
                 ? onInstrumentChanged : chosen -> { };
+        setReferencePitchHz(referencePitchHz);
         getStyleClass().add("tuner-screen");
         setAlignment(Pos.CENTER);
 
@@ -205,7 +210,7 @@ public class TunerView extends VBox implements MicInput.PitchListener, MicInput.
         volumeRow.setAlignment(Pos.CENTER_LEFT);
 
         VBox card = new VBox(14,
-                label("A4 = 440 Hz  \u00B7  EQUAL TEMPERAMENT", "tuner-hint"),
+                referencePitchLabel,
                 noteLabel, centsLabel, freqLabel, meter, ticks, statusLabel,
                 levelMeter, levelLabel, instrumentRow, volumeRow);
         card.getStyleClass().add("tuner-card");
@@ -252,7 +257,7 @@ public class TunerView extends VBox implements MicInput.PitchListener, MicInput.
         }
         lastUiRequestMs = now;
 
-        double midiFloat = 69.0 + 12.0 * (Math.log(frequencyHz / 440.0) / Math.log(2.0));
+        double midiFloat = 69.0 + 12.0 * (Math.log(frequencyHz / referencePitchHz) / Math.log(2.0));
         int nearest = (int) Math.round(midiFloat);
         double cents = (midiFloat - nearest) * 100.0;
         lastConcertMidi = nearest;
@@ -292,6 +297,20 @@ public class TunerView extends VBox implements MicInput.PitchListener, MicInput.
             syncingInstrument = false;
         }
         rerenderLastNote();
+    }
+
+    /** Update the A4 reference pitch (e.g. after a settings reset). */
+    public void setReferencePitchHz(double referencePitchHz) {
+        if (!Double.isFinite(referencePitchHz) || referencePitchHz <= 0) return;
+        this.referencePitchHz = referencePitchHz;
+        referencePitchLabel.setText("A4 = " + trimNumber(referencePitchHz)
+                + " Hz  \u00B7  EQUAL TEMPERAMENT");
+        rerenderLastNote();
+    }
+
+    private static String trimNumber(double value) {
+        if (value == Math.rint(value)) return Long.toString((long) Math.rint(value));
+        return Double.toString(value);
     }
 
     /** Re-render the currently shown note under the (new) instrument's transposition. */
@@ -420,8 +439,15 @@ public class TunerView extends VBox implements MicInput.PitchListener, MicInput.
         centsLabel.setText(String.format("%+.0f \u00A2", offset));
         centsLabel.setStyle("-fx-text-fill: " + color + ";");
         freqLabel.setText(String.format("%.1f Hz", frequencyHz));
-        statusLabel.setText(abs <= 5 ? "In tune"
-                : (offset > 0 ? "Slightly sharp \u2192" : "\u2190 Slightly flat"));
+        String status;
+        if (abs <= 5) {
+            status = "In tune";
+        } else if (offset > 0) {
+            status = abs <= 25 ? "Slightly sharp \u2192" : "Sharp \u2192";
+        } else {
+            status = abs <= 25 ? "\u2190 Slightly flat" : "\u2190 Flat";
+        }
+        statusLabel.setText(status);
         needle.setFill(Color.web(color));
         needle.setTranslateX(offset / METER_RANGE_CENTS * (METER_WIDTH / 2.0 - 3.0));
     }
