@@ -132,14 +132,14 @@ public final class SessionSettings {
         put(p, KEY_START_MIC, Boolean.toString(startMic));
         put(p, KEY_START_CLICK, Boolean.toString(startClick));
         put(p, KEY_TEMPO, tempoSource == TempoSource.AUTO
-                ? "auto" : trimNumber(manualBpm));
+                ? "auto" : UiFormatting.trimNumber(manualBpm));
         put(p, KEY_METRO_SOUND, metronomeSound.name());
         put(p, KEY_COUNT_IN, Integer.toString(countInBars));
         put(p, KEY_DIFFICULTY, difficulty.name());
         put(p, KEY_PITCH_CENTS, Integer.toString(pitchCents));
         put(p, KEY_TIMING_MS, Integer.toString(timingMs));
         put(p, KEY_MIC_DEVICE, micDevice);
-        put(p, KEY_REF_PITCH, trimNumber(referencePitchHz));
+        put(p, KEY_REF_PITCH, UiFormatting.trimNumber(referencePitchHz));
         put(p, KEY_THEME, theme.name().toLowerCase(Locale.ROOT));
         put(p, KEY_TUNER_INSTRUMENT, tunerInstrument.key());
         put(p, KEY_ZOOM, fitWidth ? "fit" : Integer.toString(zoomPercent));
@@ -147,7 +147,7 @@ public final class SessionSettings {
         put(p, KEY_REMEMBER, Boolean.toString(remember));
         put(p, KEY_RECORD, Boolean.toString(record));
         put(p, KEY_RECORD_DIR, recordDir);
-        put(p, KEY_MIC_GAIN, trimNumber(micGainDb));
+        put(p, KEY_MIC_GAIN, UiFormatting.trimNumber(micGainDb));
 
         Path parent = path.toAbsolutePath().getParent();
         if (parent != null) Files.createDirectories(parent);
@@ -159,11 +159,6 @@ public final class SessionSettings {
     private void put(Properties p, String key, String value) {
         if (value == null || hasCliOverride(key)) return;
         p.setProperty(key, value);
-    }
-
-    private static String trimNumber(double value) {
-        if (value == Math.rint(value)) return Integer.toString((int) Math.rint(value));
-        return Double.toString(value);
     }
 
     /** Restore all built-in defaults in place (keeps references held by the UI valid). */

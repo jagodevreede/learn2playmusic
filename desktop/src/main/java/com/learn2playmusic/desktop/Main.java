@@ -39,7 +39,6 @@ import javafx.scene.transform.Rotate;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
-import javafx.util.StringConverter;
 
 import java.io.File;
 import java.io.IOException;
@@ -135,7 +134,6 @@ public class Main extends Application {
     private CheckBox recordPanelBox;
     private final LevelMeter levelMeter = new LevelMeter();
 
-    private static final String AUTO_TEMPO = "Auto (from score)";
     private static final PseudoClass MIC_ON = PseudoClass.getPseudoClass("mic-on");
     private static final PseudoClass RECORDING = PseudoClass.getPseudoClass("recording");
 
@@ -342,13 +340,13 @@ public class Main extends Application {
         streakLabel = label("STREAK: 0\u00D7 (\u00D71.00) \uD83D\uDD25", "streak-label");
 
         tempoBox = new ChoiceBox<>();
-        tempoBox.getItems().add(AUTO_TEMPO);
-        tempoBox.getItems().addAll("60", "70", "80", "90", "100", "110", "120", "140", "160", "180", "200");
-        tempoBox.setValue(AUTO_TEMPO);
+        tempoBox.getItems().add(UiChoices.AUTO_TEMPO);
+        tempoBox.getItems().addAll(UiChoices.TEMPO_PRESETS);
+        tempoBox.setValue(UiChoices.AUTO_TEMPO);
         tempoBox.setOnAction(e -> {
             if (syncingPanel) return;
             settings.applyValue(SessionSettings.KEY_TEMPO,
-                    AUTO_TEMPO.equals(tempoBox.getValue()) ? "auto" : tempoBox.getValue());
+                    UiChoices.AUTO_TEMPO.equals(tempoBox.getValue()) ? "auto" : tempoBox.getValue());
             settings.clearCliOverride(SessionSettings.KEY_TEMPO);
             updateEffectiveTempo();
             // A running metronome must restart so beat 1 and the shared clock
@@ -363,17 +361,7 @@ public class Main extends Application {
         soundBox = new ChoiceBox<>();
         soundBox.getItems().addAll(Metronome.Sound.values());
         soundBox.setValue(Metronome.Sound.CLICK);
-        soundBox.setConverter(new StringConverter<>() {
-            @Override
-            public String toString(Metronome.Sound sound) {
-                return sound == null ? "" : sound.name();
-            }
-
-            @Override
-            public Metronome.Sound fromString(String string) {
-                return Metronome.Sound.valueOf(string);
-            }
-        });
+        soundBox.setConverter(UiChoices.metronomeSoundConverter());
         soundBox.setOnAction(e -> {
             if (syncingPanel) return;
             settings.applyValue(SessionSettings.KEY_METRO_SOUND, soundBox.getValue().name());
@@ -397,19 +385,7 @@ public class Main extends Application {
         difficultyBox = new ChoiceBox<>();
         difficultyBox.getItems().addAll(Difficulty.values());
         difficultyBox.setValue(Difficulty.EASY);
-        difficultyBox.setConverter(new StringConverter<>() {
-            @Override
-            public String toString(Difficulty difficulty) {
-                if (difficulty == null) return "";
-                String name = difficulty.name().toLowerCase();
-                return Character.toUpperCase(name.charAt(0)) + name.substring(1);
-            }
-
-            @Override
-            public Difficulty fromString(String string) {
-                return Difficulty.valueOf(string.toUpperCase());
-            }
-        });
+        difficultyBox.setConverter(UiChoices.difficultyConverter());
         difficultyBox.setOnAction(e -> {
             if (syncingPanel) return;
             Difficulty chosen = difficultyBox.getValue();
@@ -1076,7 +1052,7 @@ public class Main extends Application {
         syncingPanel = true;
         try {
             String bpm = settings.getTempoSource() == SessionSettings.TempoSource.AUTO
-                    ? AUTO_TEMPO : String.valueOf((int) settings.getManualBpm());
+                    ? UiChoices.AUTO_TEMPO : UiFormatting.trimNumber(settings.getManualBpm());
             if (!tempoBox.getItems().contains(bpm)) tempoBox.getItems().add(bpm);
             tempoBox.setValue(bpm);
             soundBox.setValue(settings.getMetronomeSound());

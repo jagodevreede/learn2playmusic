@@ -303,14 +303,9 @@ public class TunerView extends VBox implements MicInput.PitchListener, MicInput.
     public void setReferencePitchHz(double referencePitchHz) {
         if (!Double.isFinite(referencePitchHz) || referencePitchHz <= 0) return;
         this.referencePitchHz = referencePitchHz;
-        referencePitchLabel.setText("A4 = " + trimNumber(referencePitchHz)
+        referencePitchLabel.setText("A4 = " + UiFormatting.trimNumber(referencePitchHz)
                 + " Hz  \u00B7  EQUAL TEMPERAMENT");
         rerenderLastNote();
-    }
-
-    private static String trimNumber(double value) {
-        if (value == Math.rint(value)) return Long.toString((long) Math.rint(value));
-        return Double.toString(value);
     }
 
     /** Re-render the currently shown note under the (new) instrument's transposition. */
