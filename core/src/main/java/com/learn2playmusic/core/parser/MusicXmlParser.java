@@ -30,6 +30,8 @@ import static com.learn2playmusic.core.parser.MusicXmlLoader.textOf;
  */
 public final class MusicXmlParser {
 
+    private MusicXmlParser() { }
+
     /** Parses a MusicXML file (plain .xml or .mxl zip) into a {@link Score}. */
     public static Score parse(File inputFile)
             throws IOException, SAXException, ParserConfigurationException {
