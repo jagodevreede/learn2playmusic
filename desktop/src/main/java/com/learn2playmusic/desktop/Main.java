@@ -275,8 +275,7 @@ public class Main extends Application {
         showScreen(Screen.STARTUP);
 
         if (Boolean.getBoolean("demo.startup")) {
-            Platform.runLater(() -> takeSnapshot(
-                    "/private/var/folders/rj/ft2p1x0973zb2dt2d757mchm0000gn/T/opencode/startup.png"));
+            Platform.runLater(() -> takeSnapshot(snapshotPath("startup.png").toString()));
         }
 
         // Verification helpers / explicit --autostart skip the setup screen.
@@ -1152,8 +1151,7 @@ public class Main extends Application {
 
         // Capture after the screen switch so the snapshot shows the session, not setup.
         if (Boolean.getBoolean("demo.screenshot")) {
-            Platform.runLater(() -> takeSnapshot(
-                    "/private/var/folders/rj/ft2p1x0973zb2dt2d757mchm0000gn/T/opencode/scene.png"));
+            Platform.runLater(() -> takeSnapshot(snapshotPath("scene.png").toString()));
         }
     }
 
@@ -1606,6 +1604,11 @@ public class Main extends Application {
                 sheetMusicView.highlight(element, Color.web("#2bbf73"));
             }
         }
+    }
+
+    /** Destination for verification snapshots, under the JVM temp directory. */
+    private static Path snapshotPath(String fileName) {
+        return Path.of(System.getProperty("java.io.tmpdir"), fileName);
     }
 
     /** Renders the current scene to a PNG file (used for headless verification). */
