@@ -1363,7 +1363,10 @@ public class Main extends Application {
 
     private void startMetronome() {
         if (metronome != null) return;
-        startMetronomeWithCountIn(0);
+        // Standalone click track: configure the clock but don't reset the
+        // practice run's score/streak state.
+        clock.configure(tempoBpm, 0);
+        createAndStartMetronome(0);
         metroStartBtn.setDisable(true);
         metroStopBtn.setDisable(false);
         statusLabel.setText("Metronome started at " + tempoBpm + " bpm (" + soundBox.getValue() + ")");
