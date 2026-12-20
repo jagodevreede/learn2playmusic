@@ -29,6 +29,11 @@ class SheetMusicViewTest {
     }
 
     @Test
+    void detectedNoteCanvasIncludesHorizontalPadding() {
+        assertEquals(70.0, SheetMusicView.detectedNoteCanvasWidth(35.0, 0.0, 35.0));
+    }
+
+    @Test
     void scrollsDownAsTheCursorMovesThroughTheScore() {
         double contentHeight = 2000;
         double viewportHeight = 600;

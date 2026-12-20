@@ -244,7 +244,7 @@ public class SheetMusicView implements PlaybackSheetView {
         double padY = 3.0 * gapPx;
         double left = cx - padX;
         double top = minY - padY;
-        double width = Math.max(1.0, Math.ceil(cx + padY - left));
+        double width = detectedNoteCanvasWidth(cx, left, padX);
         double height = Math.max(1.0, Math.ceil(maxY + padY - top));
 
         Canvas canvas = new Canvas(width, height);
@@ -289,6 +289,10 @@ public class SheetMusicView implements PlaybackSheetView {
         canvas.setLayoutY(top);
         canvas.setMouseTransparent(true);
         return canvas;
+    }
+
+    static double detectedNoteCanvasWidth(double centerX, double left, double paddingX) {
+        return Math.max(1.0, Math.ceil(centerX + paddingX - left));
     }
 
     private static RenderColor toRenderColor(Color color) {
@@ -382,8 +386,8 @@ public class SheetMusicView implements PlaybackSheetView {
      * Returns one entry per note (null when no anchor is found, e.g. for rests).
      */
     public List<MusicElement> mapNotesToElements(List<Note> notes, int divisions) {
-        Map<Long, List<com.sheetmusic4j.engraving.layout.NoteAnchor>> byOnset = new LinkedHashMap<>();
-        for (com.sheetmusic4j.engraving.layout.NoteAnchor anchor : getSoundingAnchors()) {
+        Map<Long, List<NoteAnchor>> byOnset = new LinkedHashMap<>();
+        for (NoteAnchor anchor : getSoundingAnchors()) {
             byOnset.computeIfAbsent(Math.round(anchor.onsetQuarters() * 100.0),
                     key -> new ArrayList<>()).add(anchor);
         }
@@ -395,7 +399,7 @@ public class SheetMusicView implements PlaybackSheetView {
                 continue;
             }
             long key = Math.round(note.startTick / (double) divisions * 100.0);
-            List<com.sheetmusic4j.engraving.layout.NoteAnchor> bucket = byOnset.get(key);
+            List<NoteAnchor> bucket = byOnset.get(key);
             elements.add(bucket == null || bucket.isEmpty()
                     ? null : bucket.remove(0).elementRef());
         }
@@ -415,7 +419,7 @@ public class SheetMusicView implements PlaybackSheetView {
     }
 
     /** Returns all sounding note anchors (notes with pitch) in score order. */
-    public List<com.sheetmusic4j.engraving.layout.NoteAnchor> getSoundingAnchors() {
+    public List<NoteAnchor> getSoundingAnchors() {
         return sheetView.getTimeline().soundingAnchors();
     }
 
