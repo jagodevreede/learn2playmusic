@@ -6,6 +6,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -141,6 +142,18 @@ class CliOptionsTest {
         CliOptions cli = CliOptions.parse(new String[]{"--bogus", "--tempo"});
         assertTrue(cli.hasErrors());
         assertEquals(2, cli.errors.size());
+
+        CliOptions shortUnknown = CliOptions.parse(new String[]{"-x"});
+        assertEquals(List.of("Unknown option: -x"), shortUnknown.errors);
+    }
+
+    @Test
+    void reportsMissingSettingsFileWithoutConsumingNextOption() {
+        CliOptions cli = CliOptions.parse(new String[]{"--settings-file", "--help"});
+
+        assertTrue(cli.help);
+        assertNull(cli.settingsFile);
+        assertEquals(List.of("--settings-file needs a path"), cli.errors);
     }
 
     @Test

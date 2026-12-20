@@ -1,5 +1,6 @@
 package com.learn2playmusic.desktop;
 
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -54,18 +55,17 @@ public final class CliOptions {
             } else if (arg.equals("--no-save")) {
                 cli.noSave = true;
             } else if (arg.equals("--settings-file")) {
-                if (++i >= args.length) {
+                if (i + 1 >= args.length || args[i + 1].startsWith("--")) {
                     cli.errors.add("--settings-file needs a path");
                 } else {
-                    cli.settingsFile = Path.of(args[i]);
+                    cli.setSettingsFile(args[++i]);
                 }
             } else if (arg.startsWith("--settings-file=")) {
-                cli.settingsFile = Path.of(arg.substring("--settings-file=".length()));
+                cli.setSettingsFile(arg.substring("--settings-file=".length()));
             } else if (arg.startsWith("--")) {
-                cli.parseSetting(arg.substring(2), args, i);
-                // parseSetting reports how many tokens it consumed via the loop index
-                // below; boolean options consume an optional true/false token.
-                if (cli.lastConsumedValue) i++;
+                i += cli.parseSetting(arg.substring(2), args, i);
+            } else if (arg.startsWith("-")) {
+                cli.errors.add("Unknown option: " + arg);
             } else if (cli.overrides.containsKey(SessionSettings.KEY_SCORE)) {
                 cli.errors.add("Unexpected argument: " + arg);
             } else {
@@ -76,10 +76,8 @@ public final class CliOptions {
         return cli;
     }
 
-    private boolean lastConsumedValue;
-
-    private void parseSetting(String option, String[] args, int index) {
-        lastConsumedValue = false;
+    /** Returns the number of following argument tokens consumed. */
+    private int parseSetting(String option, String[] args, int index) {
         String name = option;
         String inlineValue = null;
         int eq = option.indexOf('=');
@@ -93,12 +91,12 @@ public final class CliOptions {
             if (value == null) {
                 if (index + 1 >= args.length || args[index + 1].startsWith("--")) {
                     errors.add("--" + name + " needs a value");
-                    return;
+                    return 0;
                 }
                 value = args[index + 1];
-                lastConsumedValue = true;
             }
             recordOverride(name, value);
+            return inlineValue == null ? 1 : 0;
         } else if (BOOLEAN_KEYS.contains(name)) {
             String value = "true";
             if (inlineValue != null) {
@@ -107,11 +105,26 @@ public final class CliOptions {
                     && (args[index + 1].equalsIgnoreCase("true")
                     || args[index + 1].equalsIgnoreCase("false"))) {
                 value = args[index + 1];
-                lastConsumedValue = true;
+                recordOverride(name, value);
+                return 1;
             }
             recordOverride(name, value);
+            return 0;
         } else {
             errors.add("Unknown option: --" + name);
+            return 0;
+        }
+    }
+
+    private void setSettingsFile(String value) {
+        if (value.isBlank()) {
+            errors.add("--settings-file needs a path");
+            return;
+        }
+        try {
+            settingsFile = Path.of(value);
+        } catch (InvalidPathException ex) {
+            errors.add("--settings-file: " + ex.getMessage());
         }
     }
 
