@@ -2,6 +2,7 @@ package com.learn2playmusic.desktop;
 
 import com.learn2playmusic.core.model.Note;
 import com.learn2playmusic.core.model.Score;
+import com.learn2playmusic.core.music.PitchMath;
 import com.learn2playmusic.core.scoring.Difficulty;
 import com.learn2playmusic.core.scoring.ScoreTracker;
 import com.learn2playmusic.core.scoring.ScoringEngine;
@@ -176,7 +177,7 @@ public class PitchProcessorListener implements MicInput.PitchListener {
         // pitch moved far enough to be a new note (slurred/legato passage).
         boolean potentialOnset = !noteActive;
         if (!potentialOnset && lastFrequencyHz > 0) {
-            potentialOnset = Math.abs(centsBetween(frequencyHz, lastFrequencyHz))
+            potentialOnset = Math.abs(PitchMath.centsBetween(frequencyHz, lastFrequencyHz))
                     >= PITCH_CHANGE_CENTS;
         }
         if (!potentialOnset) {
@@ -192,7 +193,7 @@ public class PitchProcessorListener implements MicInput.PitchListener {
                 && timestampNs >= candidateStartNs
                 && (timestampNs - candidateLastNs) <= MAX_CANDIDATE_GAP_NS;
         if (!candidateLive
-                || Math.abs(centsBetween(frequencyHz, candidateAnchorHz))
+                || Math.abs(PitchMath.centsBetween(frequencyHz, candidateAnchorHz))
                         > STABILITY_TOLERANCE_CENTS) {
             startCandidate(frequencyHz, timestampNs);
             return;
@@ -258,7 +259,7 @@ public class PitchProcessorListener implements MicInput.PitchListener {
 
     /** True when {@code frequencyHz} sits ~an octave from {@code referenceHz}. */
     private static boolean isOctaveJump(double frequencyHz, double referenceHz) {
-        return Math.abs(Math.abs(centsBetween(frequencyHz, referenceHz)) - 1200.0)
+        return Math.abs(Math.abs(PitchMath.centsBetween(frequencyHz, referenceHz)) - 1200.0)
                 <= STABILITY_TOLERANCE_CENTS;
     }
 
@@ -268,15 +269,11 @@ public class PitchProcessorListener implements MicInput.PitchListener {
         if (idx < 0 || idx >= expectedNotes.size()) return false;
         Note expected = expectedNotes.get(idx);
         if (expected.frequency > 0) {
-            return Math.abs(centsBetween(frequencyHz, expected.frequency))
+            return Math.abs(PitchMath.centsBetween(frequencyHz, expected.frequency))
                     <= STABILITY_TOLERANCE_CENTS;
         }
         return expected.midiNote >= 0
-                && noteFromFrequency(frequencyHz) == expected.midiNote;
-    }
-
-    private static double centsBetween(double frequencyHz, double referenceHz) {
-        return 1200.0 * Math.log(frequencyHz / referenceHz) / Math.log(2.0);
+                && PitchMath.frequencyToNearestMidi(frequencyHz) == expected.midiNote;
     }
 
     private static double median(List<Double> values) {
@@ -296,7 +293,7 @@ public class PitchProcessorListener implements MicInput.PitchListener {
         }
 
         Note expected = expectedNotes.get(idx);
-        int midiNote = noteFromFrequency(frequencyHz);
+        int midiNote = PitchMath.frequencyToNearestMidi(frequencyHz);
         int expectedMidi = expected.midiNote;
 
         // Timing comes from the shared clock (includes count-in + manual tempo).
@@ -311,7 +308,7 @@ public class PitchProcessorListener implements MicInput.PitchListener {
         int pitchCentsDeviation;
         if (expected.frequency > 0) {
             pitchCentsDeviation = (int) Math.round(
-                    1200.0 * Math.log(frequencyHz / expected.frequency) / Math.log(2.0));
+                    PitchMath.centsBetween(frequencyHz, expected.frequency));
         } else if (expectedMidi >= 0 && midiNote >= 0) {
             pitchCentsDeviation = (midiNote - expectedMidi) * 100;
         } else {
@@ -358,13 +355,6 @@ public class PitchProcessorListener implements MicInput.PitchListener {
     /** Highest attainable score for this score and difficulty. */
     public double getMaxScore() {
         return tracker == null ? 0.0 : tracker.getMaxScore();
-    }
-
-    private int noteFromFrequency(double frequencyHz) {
-        if (frequencyHz <= 0) return -1;
-        // MIDI note number from frequency: 69 = A4 = 440 Hz.
-        double midi = 69.0 + 12.0 * (Math.log(frequencyHz / 440.0) / Math.log(2.0));
-        return (int) Math.round(midi);
     }
 
     @Override

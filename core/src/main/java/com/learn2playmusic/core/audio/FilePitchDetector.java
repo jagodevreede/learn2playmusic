@@ -8,6 +8,7 @@ import be.tarsos.dsp.pitch.PitchDetectionResult;
 import be.tarsos.dsp.pitch.PitchProcessor;
 import com.learn2playmusic.core.model.Note;
 import com.learn2playmusic.core.model.Score;
+import com.learn2playmusic.core.music.PitchMath;
 import com.learn2playmusic.core.parser.MusicXmlParser;
 import com.learn2playmusic.core.scoring.ScoreResult;
 import com.learn2playmusic.core.scoring.Difficulty;
@@ -84,8 +85,7 @@ public final class FilePitchDetector {
 
     /** Convert a frequency in Hz to the nearest MIDI note number. */
     public static int freqToMidi(float freqHz) {
-        if (freqHz <= 0) return -1;
-        return (int) Math.round(69.0 + 12.0 * (Math.log(freqHz / 440.0) / Math.log(2.0)));
+        return PitchMath.frequencyToNearestMidi(freqHz);
     }
 
     /**

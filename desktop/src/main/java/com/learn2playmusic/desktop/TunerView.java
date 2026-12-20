@@ -1,5 +1,6 @@
 package com.learn2playmusic.desktop;
 
+import com.learn2playmusic.core.music.PitchMath;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.control.ChoiceBox;
@@ -257,9 +258,8 @@ public class TunerView extends VBox implements MicInput.PitchListener, MicInput.
         }
         lastUiRequestMs = now;
 
-        double midiFloat = 69.0 + 12.0 * (Math.log(frequencyHz / referencePitchHz) / Math.log(2.0));
-        int nearest = (int) Math.round(midiFloat);
-        double cents = (midiFloat - nearest) * 100.0;
+        int nearest = PitchMath.frequencyToNearestMidi(frequencyHz, referencePitchHz);
+        double cents = PitchMath.centsFromNearest(frequencyHz, referencePitchHz);
         lastConcertMidi = nearest;
         lastCents = cents;
         lastFreqHz = frequencyHz;
