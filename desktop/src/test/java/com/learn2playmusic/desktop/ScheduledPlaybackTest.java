@@ -46,7 +46,7 @@ class ScheduledPlaybackTest {
                 List.of(noteAtBeatOne()), 1, view, 0);
         playback.start();
 
-        playback.onBeat(1, false);
+        playback.onBeat(false);
 
         assertTrue(view.highlights.isEmpty(),
                 "Easy mode must not highlight notes according to the metronome");
@@ -61,7 +61,7 @@ class ScheduledPlaybackTest {
                 List.of(noteAtBeatOne()), 1, view, 0);
         playback.start();
 
-        playback.onBeat(1, true);
+        playback.onBeat(true);
 
         assertEquals(1, view.highlights.size(),
                 "Medium/Hard should still show beat-driven note markers");
@@ -79,8 +79,8 @@ class ScheduledPlaybackTest {
         playback.setCursorFollowsPlayedNotes(true);
         playback.start();
 
-        playback.onBeat(1, false);
-        playback.onBeat(2, false);
+        playback.onBeat(false);
+        playback.onBeat(false);
         assertEquals(0.0, view.cursorQuarters,
                 "cursor must stay on the first note while beats pass");
 

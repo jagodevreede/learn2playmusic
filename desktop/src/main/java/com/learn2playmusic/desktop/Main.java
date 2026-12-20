@@ -1080,7 +1080,6 @@ public class Main extends Application {
         if (Math.abs(w - lastViewportWidth) > 0.5) {
             lastViewportWidth = w;
             sheetMusicView.setSystemWidth(w);
-            System.out.println("Auto-scaled system width to " + w);
         }
     }
 
@@ -1391,8 +1390,7 @@ public class Main extends Application {
             // Easy judges pitch only, so don't mark notes as "due" on a metronome
             // beat and don't move the cursor with it; the green/red result
             // colors (and, on Easy, the cursor) follow the player's notes.
-            scheduledPlayback.onBeat(beatNumber,
-                    difficultyBox.getValue() != Difficulty.EASY);
+            scheduledPlayback.onBeat(difficultyBox.getValue() != Difficulty.EASY);
         });
     }
 

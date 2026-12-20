@@ -33,7 +33,6 @@ public class ScoreEvaluationTest {
         };
 
         ScoreResult result = ScoringEngine.evaluatePerformance(score, detectedNotes, Difficulty.HARD);
-        System.out.println(result);
         assertEquals(ScoringEngine.maxScore(Difficulty.HARD, 2), result.finalScore, 0.01);
         assertEquals(2, result.streakLength);
         assertFalse(result.hadStreak);
@@ -50,7 +49,6 @@ public class ScoreEvaluationTest {
         int[][] detectedNotes = {{-1, -1}};
 
         ScoreResult result = ScoringEngine.evaluatePerformance(score, detectedNotes, Difficulty.HARD);
-        System.out.println(result);
         assertEquals(0.0, result.baseScore, 0.01);
         assertEquals(0.0, result.finalScore, 0.01);
         assertEquals(0, result.streakLength);
@@ -108,7 +106,6 @@ public class ScoreEvaluationTest {
         };
 
         ScoreResult result = ScoringEngine.evaluatePerformance(score, detectedNotes, Difficulty.HARD);
-        System.out.println(result);
         assertEquals(ScoringEngine.maxScore(Difficulty.HARD, 2) / 2.05,
                 result.finalScore, 0.01);
     }

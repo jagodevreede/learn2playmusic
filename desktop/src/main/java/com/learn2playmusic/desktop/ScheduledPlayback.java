@@ -119,7 +119,7 @@ public class ScheduledPlayback {
      *                   would be misleading — the cursor follows played
      *                   notes instead (see {@link #onNotePlayed(int)}).
      */
-    public void onBeat(int beatNumber, boolean beatDriven) {
+    public void onBeat(boolean beatDriven) {
         if (!running) return;
 
         // ---- Count-down phase -------------------------------------------
@@ -129,7 +129,6 @@ public class ScheduledPlayback {
             if (countdownBeat >= totalCountdownBeats) {
                 countdownDone = true;
                 countdownBeat = 0;
-                System.out.println("Count-down complete, starting to step through notes");
             }
             return;
         }
@@ -193,10 +192,6 @@ public class ScheduledPlayback {
             sheetMusicView.scrollToQuarters(maxEndQuarters);
         }
 
-        if (beatDriven && !notesThisBeat.isEmpty()) {
-            System.out.println("Beat " + beatNumber + ": stepping to " + notesThisBeat.size()
-                    + " note(s), cursor at " + maxEndQuarters + " quarters");
-        }
     }
 
     /**
