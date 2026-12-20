@@ -162,10 +162,15 @@ public final class TakeRecorder {
     private void encodeAndClean(Path wav, Path target, long trimLeadNs) {
         try {
             Mp3Converter.encode(wav, target, trimLeadNs);
-            Files.deleteIfExists(wav);
             System.out.println("Saved take to " + target);
         } catch (Exception ex) {
             System.err.println("Could not encode take " + target + ": " + ex.getMessage());
+        } finally {
+            try {
+                Files.deleteIfExists(wav);
+            } catch (IOException ignored) {
+                // A leftover temp WAV is harmless.
+            }
         }
     }
 
