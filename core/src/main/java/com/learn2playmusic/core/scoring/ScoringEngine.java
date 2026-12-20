@@ -65,13 +65,6 @@ public final class ScoringEngine {
         return cap * Math.min(1.0, noteCount / (double) REFERENCE_NOTE_COUNT);
     }
 
-    /** Evaluate a single note using the strict (hard) rules. */
-    public static ScoredNote evaluate(Note expected, int detectedMs, int detectedMidiNote,
-                                      int pitchCentsDeviation, int timingMsDeviation) {
-        return evaluate(expected, detectedMs, detectedMidiNote,
-                pitchCentsDeviation, timingMsDeviation, Difficulty.HARD);
-    }
-
     /** Evaluate a single note using the rules of the selected difficulty. */
     public static ScoredNote evaluate(Note expected, int detectedMs, int detectedMidiNote,
                                       int pitchCentsDeviation, int timingMsDeviation,
@@ -97,7 +90,7 @@ public final class ScoringEngine {
         double quality = pitchCorrect ? 1.0 : 0.0;
         return new ScoredNote(expected, detectedMs, detectedMidiNote,
                 pitchCentsDeviation, 0,
-                pitchCorrect, true, pitchCorrect, pitchCorrect, quality);
+                pitchCorrect, true, pitchCorrect, quality);
     }
 
     /**
@@ -116,7 +109,7 @@ public final class ScoringEngine {
         boolean correct = quality > 0;
         return new ScoredNote(expected, detectedMs, detectedMidiNote,
                 pitchCentsDeviation, timingMsDeviation,
-                correct, timingCorrect, pitchCorrect, correct, quality);
+                correct, timingCorrect, pitchCorrect, quality);
     }
 
     /** Hard ("real"): right note at the right time, using the tight windows. */
@@ -132,7 +125,7 @@ public final class ScoringEngine {
         boolean correct = quality > 0;
         return new ScoredNote(expected, detectedMs, detectedMidiNote,
                 pitchCentsDeviation, timingMsDeviation,
-                correct, timingCorrect, pitchCorrect, correct, quality);
+                correct, timingCorrect, pitchCorrect, quality);
     }
 
     /** Linear credit: full inside the full-credit window, 0 at max, clamped. */
@@ -191,7 +184,7 @@ public final class ScoringEngine {
                 // the cap. A detected note during a rest is a mistake.
                 boolean observed = detectedMidiNote < 0;
                 ScoredNote scored = new ScoredNote(expected, detectedMs, detectedMidiNote,
-                        0, 0, observed, observed, observed, observed, observed ? 1.0 : 0.0);
+                        0, 0, observed, observed, observed, observed ? 1.0 : 0.0);
                 results[i] = scored;
                 tracker.add(scored);
                 continue;

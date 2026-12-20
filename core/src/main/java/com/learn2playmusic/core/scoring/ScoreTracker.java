@@ -19,8 +19,6 @@ public final class ScoreTracker {
     /** Extra multiplier per consecutive correct note. */
     private static final double MULTIPLIER_STEP = 0.05;
 
-    private final int noteCount;
-    private final Difficulty difficulty;
     private final double maxScore;
     private final double basePerNote;
 
@@ -28,15 +26,13 @@ public final class ScoreTracker {
     private double baseScore;  // same notes, without the streak multiplier
     private int currentStreak;
     private int maxStreak;
-    private int judged;
 
     public ScoreTracker(int noteCount, Difficulty difficulty) {
-        this.noteCount = Math.max(0, noteCount);
-        this.difficulty = difficulty;
-        this.maxScore = ScoringEngine.maxScore(difficulty, this.noteCount);
+        int noteCountClamped = Math.max(0, noteCount);
+        this.maxScore = ScoringEngine.maxScore(difficulty, noteCountClamped);
 
         double totalWeight = 0.0;
-        for (int streak = 1; streak <= this.noteCount; streak++) {
+        for (int streak = 1; streak <= noteCountClamped; streak++) {
             totalWeight += multiplierFor(streak);
         }
         this.basePerNote = totalWeight > 0.0 ? maxScore / totalWeight : 0.0;
@@ -45,7 +41,6 @@ public final class ScoreTracker {
     /** Adds one judged note to the running score. */
     public void add(ScoredNote note) {
         double quality = Math.max(0.0, Math.min(1.0, note.quality));
-        judged++;
 
         if (quality > 0.0) {
             currentStreak++;
@@ -84,13 +79,5 @@ public final class ScoreTracker {
 
     public int getMaxStreak() {
         return maxStreak;
-    }
-
-    public int getJudgedCount() {
-        return judged;
-    }
-
-    public Difficulty getDifficulty() {
-        return difficulty;
     }
 }

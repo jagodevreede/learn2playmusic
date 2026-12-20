@@ -16,10 +16,6 @@ public class Measure {
         this.notes = new ArrayList<>(notes);
     }
 
-    public int getNumber() {
-        return number;
-    }
-
     public List<Note> getNotes() {
         return notes;
     }

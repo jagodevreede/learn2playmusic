@@ -5,7 +5,7 @@ import com.learn2playmusic.core.model.Note;
 /**
  * A single note evaluation result.
  * <p>
- * One of {@link #wasCorrect()} / {@link #wasTimingCorrect()} / {@link #wasPitchCorrect()}
+ * One of {@link #wasCorrect} / {@link #wasTimingCorrect} / {@link #wasPitchCorrect}
  * will be false when the player's performance does not meet the acceptance window
  * for that dimension.
  */
@@ -34,16 +34,13 @@ public class ScoredNote {
     /** True if pitch was within the allowed window (irrespective of timing). */
     public final boolean wasPitchCorrect;
 
-    /** True if this note contributed to the current streak (i.e., wasCorrect && previous was also correct). */
-    public final boolean streakContinuing;
-
     /** Performance quality 0..1 for the selected difficulty; 1 = full credit. */
     public final double quality;
 
     public ScoredNote(Note expected, int detectedAtMs, int detectedMidiNote,
                       int pitchCentsDeviation, int timingMsDeviation,
                       boolean wasCorrect, boolean wasTimingCorrect, boolean wasPitchCorrect,
-                      boolean streakContinuing, double quality) {
+                      double quality) {
         this.expected = expected;
         this.detectedAtMs = detectedAtMs;
         this.detectedMidiNote = detectedMidiNote;
@@ -52,29 +49,7 @@ public class ScoredNote {
         this.wasCorrect = wasCorrect;
         this.wasTimingCorrect = wasTimingCorrect;
         this.wasPitchCorrect = wasPitchCorrect;
-        this.streakContinuing = streakContinuing;
         this.quality = quality;
-    }
-
-    public Note getExpected() {
-        return expected;
-    }
-
-    public boolean wasCorrect() {
-        return wasCorrect;
-    }
-
-    public boolean wasTimingCorrect() {
-        return wasTimingCorrect;
-    }
-
-    public boolean wasPitchCorrect() {
-        return wasPitchCorrect;
-    }
-
-    /** Quality of this note (0..1) for the active difficulty. */
-    public double quality() {
-        return quality;
     }
 
     @Override
