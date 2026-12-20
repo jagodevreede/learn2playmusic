@@ -135,17 +135,18 @@ public class Metronome {
         if (running) return;
         running = true;
         beatCount.set(0);
+        SourceDataLine openedLine = null;
 
         try {
             AudioFormat format = new AudioFormat(SAMPLE_RATE, 16, 1, true, false);
             DataLine.Info info = new DataLine.Info(SourceDataLine.class, format);
-            SourceDataLine l = (SourceDataLine) AudioSystem.getLine(info);
-            if (l == null) {
+            openedLine = (SourceDataLine) AudioSystem.getLine(info);
+            if (openedLine == null) {
                 throw new IllegalStateException("Could not open SourceDataLine for metronome.");
             }
-            l.open(format);
-            l.start();
-            this.line = l;
+            openedLine.open(format);
+            openedLine.start();
+            this.line = openedLine;
 
             long periodMs = Math.round(60000.0 / bpm);
             if (clock != null) {
@@ -168,6 +169,17 @@ public class Metronome {
 
         } catch (Exception e) {
             running = false;
+            if (openedLine != null) {
+                try {
+                    openedLine.stop();
+                } catch (Exception ignored) {}
+                openedLine.close();
+            }
+            this.line = null;
+            if (scheduler != null) {
+                scheduler.shutdownNow();
+                scheduler = null;
+            }
             throw new RuntimeException("Failed to start metronome", e);
         }
     }
