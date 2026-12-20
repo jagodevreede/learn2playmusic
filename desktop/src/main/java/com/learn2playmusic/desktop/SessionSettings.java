@@ -163,32 +163,35 @@ public final class SessionSettings {
 
     /** Restore all built-in defaults in place (keeps references held by the UI valid). */
     public void resetToDefaults() {
-        SessionSettings d = defaults();
-        scorePath = d.scorePath;
-        recentScores.clear();
-        recentScores.addAll(d.recentScores);
-        mode = d.mode;
-        startMic = d.startMic;
-        startClick = d.startClick;
-        tempoSource = d.tempoSource;
-        manualBpm = d.manualBpm;
-        metronomeSound = d.metronomeSound;
-        countInBars = d.countInBars;
-        difficulty = d.difficulty;
-        pitchCents = d.pitchCents;
-        timingMs = d.timingMs;
-        micDevice = d.micDevice;
-        referencePitchHz = d.referencePitchHz;
-        theme = d.theme;
-        fitWidth = d.fitWidth;
-        zoomPercent = d.zoomPercent;
-        showFeedback = d.showFeedback;
-        remember = d.remember;
-        record = d.record;
-        recordDir = d.recordDir;
-        micGainDb = d.micGainDb;
-        tunerInstrument = d.tunerInstrument;
+        copyValuesFrom(defaults());
         cliOverrides.clear();
+    }
+
+    private void copyValuesFrom(SessionSettings source) {
+        scorePath = source.scorePath;
+        recentScores.clear();
+        recentScores.addAll(source.recentScores);
+        mode = source.mode;
+        startMic = source.startMic;
+        startClick = source.startClick;
+        tempoSource = source.tempoSource;
+        manualBpm = source.manualBpm;
+        metronomeSound = source.metronomeSound;
+        countInBars = source.countInBars;
+        difficulty = source.difficulty;
+        pitchCents = source.pitchCents;
+        timingMs = source.timingMs;
+        micDevice = source.micDevice;
+        referencePitchHz = source.referencePitchHz;
+        theme = source.theme;
+        fitWidth = source.fitWidth;
+        zoomPercent = source.zoomPercent;
+        showFeedback = source.showFeedback;
+        remember = source.remember;
+        record = source.record;
+        recordDir = source.recordDir;
+        micGainDb = source.micGainDb;
+        tunerInstrument = source.tunerInstrument;
     }
 
     /** Apply a single named value; throws for unknown/invalid values. */
