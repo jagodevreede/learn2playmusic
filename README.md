@@ -25,7 +25,18 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
 - Launch with `mvn -q exec:java -pl desktop -Dexec.mainClass=com.learn2playmusic.desktop.Main`
 
 ## Usage
-1. The app opens on the **Session setup** screen. Configure everything up front:
+1. The app opens on the **main menu**, drawn over a cozy practice-room
+   background that matches the selected instrument. The **Instrument** row
+   cycles through the supported instruments with `‹` / `›`, the Left/Right
+   arrow keys, or `←`/`→`; switching fades the new room in. The selection is the
+   same setting the tuner uses for written pitch and playable-range filtering,
+   and is remembered between launches.
+   Menu entries (use Up/Down and Enter, or the mouse): **Select exercise**
+   (opens the session/exercise setup screen below), **Load custom** (pick a
+   MusicXML file and open it in the setup screen), **Settings** (opens the
+   shared settings panel over the menu), **Tuner**, and **Exit**.
+2. **Select exercise** opens the **Session setup** screen. Configure everything
+   up front:
    - **Score**: choose a MusicXML file or pick one from the recent list (a preview
      shows title, notes, bars and score tempo)
    - **Session mode**: Guided practice (count-in + play-through + scoring), Start
@@ -43,7 +54,9 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
    on the next launch. `[ Reset to defaults ]` clears them.
 3. During the session the existing `[ Settings ]` panel still works — it is bound
    to the same settings and changes are saved too. `[ Setup ]` in the header
-   returns to the setup screen.
+   returns to the setup screen, and `[ ‹ Main menu ]` on the setup screen returns
+   to the main menu. The tuner's return button goes back to the screen it was
+   opened from.
 4. The mic icon in the bottom-right HUD is clickable: grey with a red slash when
    off, green when on (tooltip / accessible text reflect the state)
 5. Use `▶ Play Through` and `[ ■ Stop ]` in the bottom bar to run another exercise.
@@ -100,15 +113,17 @@ is engraved (merged with an `Allegro`-style tempo word in the first measure
 when present).
 
 ### Tuner screen
-Click the tuning-fork icon in the bottom-right HUD (the same icon returns from
-the tuner). The microphone starts automatically at launch. The tuner
+Open it from the main menu or the tuning-fork icon in the bottom-right HUD
+(the same icon returns from the tuner). The microphone starts automatically
+when the tuner opens. The tuner
 uses the same microphone input, finds the closest equal-tempered note using the
 selected A4 reference pitch (440 Hz by default),
 and shows the cents deviation on a ±50 ¢ meter: green = in tune (±5 ¢),
 amber = close (±25 ¢), red = off. Stop/Start controls remain in the tuner footer.
 Scoring is paused while the tuner is open. The note is shown as written for
-the instrument picked in the dropdown (Baritone Saxophone by default;
-`--tuner-instrument` on the CLI), while the Hz readout stays at concert pitch.
+the instrument picked in the dropdown (Baritone Saxophone by default; the main menu's instrument
+row selects the same setting, as does `--tuner-instrument` on the CLI), while the
+Hz readout stays at concert pitch.
 That selection also filters the shared mic pitch stream: pitches outside the
 instrument's usual playable range, and pitch readings that do not stay stable
 for at least 50 ms, are treated as silence and do not reach the tuner or
@@ -211,8 +226,25 @@ Check the result with `ffprobe -v error -show_entries stream=codec_name,sample_r
 - **TarsosDSP**: Used for low-latency microphone capture, pitch detection and WAV staging of takes
 - **jump3r**: Pure-Java LAME port that encodes staged WAV takes to MP3 (no external ffmpeg needed)
 
+## Setup Background Artwork
+
+A set of AI-generated background images for the main menu lives in
+`desktop/src/main/resources/com/learn2playmusic/desktop/backgrounds/`:
+
+- `base-loft-muse-scaled.jpg` — empty cozy studio room (generic / Concert Pitch fallback)
+- `instr-<instrument>.jpg` — the same room with one instrument on a stand:
+  `baritone-sax`, `alto-sax`, `tenor-sax`, `soprano-sax`, `clarinet`, `trumpet`,
+  `french-horn` (each also has a matching framed print of the instrument on the wall)
+
+They are static 3:2 images (1248×832), generated offline during development with
+OpenRouter's Image API (`meta/muse-image-2` for the room, `google/gemini-nano-banana-3`
+for the instrument edits) using `OPENROUTER_API_KEY`. The app never calls the API or
+needs the key at runtime. The exact prompts, models and reference-image chains used to
+produce them are recorded in `backgrounds/PROMPTS.md`; earlier exploratory variants are
+in the same folder.
+
 ## Screenshot Verification
-Run with `-Ddemo.startup=true` to capture the setup screen, or
+Run with `-Ddemo.startup=true` to capture the main menu screen, or
 `-Ddemo.screenshot=true` to auto-start a session and capture the practice view:
 ```
 mvn -q exec:java -pl desktop -Dexec.mainClass=com.learn2playmusic.desktop.Main -Ddemo.startup=true

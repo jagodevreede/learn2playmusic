@@ -61,7 +61,7 @@ import java.util.List;
  */
 public class Main extends Application {
 
-    private enum Screen { STARTUP, PRACTICE, TUNER }
+    private enum Screen { MENU, STARTUP, PRACTICE, TUNER }
 
     /** ARMED means the run is waiting for the player's first note. */
     private enum RunState { IDLE, ARMED, RUNNING }
@@ -73,9 +73,12 @@ public class Main extends Application {
     private CliOptions cli;
     private java.nio.file.Path settingsPath;
     private StartupView startupView;
+    private MainMenuView mainMenuView;
     private BorderPane header;
     private Button setupBtn;
-    private Screen currentScreen = Screen.STARTUP;
+    private Screen currentScreen = Screen.MENU;
+    /** Where the tuner returns to when its back button is pressed. */
+    private Screen tunerReturnScreen = Screen.MENU;
     private SessionSettings.Mode activeMode = SessionSettings.Mode.GUIDED;
     private boolean syncingPanel = false;
     private List<Note> expectedNotes = new ArrayList<>();
@@ -209,7 +212,11 @@ public class Main extends Application {
         createControls();
         startupView = new StartupView(settings, fileChooser,
                 this::saveSettings, this::startSession,
-                this::openTunerFromSetup, this::resetSettings);
+                this::openTunerFromSetup, this::resetSettings, this::showMainMenu);
+        mainMenuView = new MainMenuView(settings.getTunerInstrument(),
+                this::onTunerInstrumentChanged,
+                this::openExerciseSetup, this::loadCustomFromMenu,
+                this::openMenuSettings, this::openTunerFromMenu, this::exitApp);
 
         // ---------- Header -------------------------------------------------
         VBox headerLeft = new VBox(loadBtn);
@@ -235,19 +242,21 @@ public class Main extends Application {
         sheetStage.getStyleClass().add("sheet-stage");
         VBox.setVgrow(sheetStage, Priority.ALWAYS);
 
-        // Settings floats over the top-right of the score, like the mockup.
+        // Settings floats over the top-right of the score (and over the menu
+        // when opened from its Settings entry).
         settingsPanel = createSettingsPanel();
-        practiceCenter = new StackPane(sheetStage, settingsPanel);
-        StackPane.setAlignment(settingsPanel, Pos.TOP_RIGHT);
-        StackPane.setMargin(settingsPanel, new Insets(10, 26, 0, 0));
+        practiceCenter = new StackPane(sheetStage);
         VBox.setVgrow(practiceCenter, Priority.ALWAYS);
 
         // ---------- Footer HUD ---------------------------------------------
         practiceFooter = createFooter();
         tunerFooter = createTunerFooter();
 
-        // Screen switcher: setup, practice and tuner share the same window.
-        StackPane screens = new StackPane(practiceCenter, tunerView, startupView);
+        // Screen switcher: menu, setup, practice and tuner share the same window.
+        StackPane screens = new StackPane(practiceCenter, tunerView, startupView,
+                mainMenuView, settingsPanel);
+        StackPane.setAlignment(settingsPanel, Pos.TOP_RIGHT);
+        StackPane.setMargin(settingsPanel, new Insets(10, 26, 0, 0));
         VBox.setVgrow(screens, Priority.ALWAYS);
         StackPane footers = new StackPane(practiceFooter, tunerFooter);
         setNodeVisible(tunerView, false);
@@ -275,11 +284,6 @@ public class Main extends Application {
         stage.setOnCloseRequest(e -> shutdownRecording());
         updateMicButtons();
         syncPanelFromSettings();
-        showScreen(Screen.STARTUP);
-
-        if (Boolean.getBoolean("demo.startup")) {
-            Platform.runLater(() -> takeSnapshot(snapshotPath("startup.png").toString()));
-        }
 
         // Verification helpers / explicit --autostart skip the setup screen.
         boolean autoStart = cli.autoStart
@@ -287,6 +291,12 @@ public class Main extends Application {
                 || Boolean.getBoolean("demo.tuner")
                 || Boolean.getBoolean("demo.screenshot")
                 || Boolean.getBoolean("demo.notes");
+        showScreen(Screen.MENU);
+
+        if (Boolean.getBoolean("demo.startup")) {
+            Platform.runLater(() -> takeSnapshot(snapshotPath("startup.png").toString()));
+        }
+
         if (autoStart) {
             Platform.runLater(() -> {
                 updateSystemWidth();
@@ -805,27 +815,76 @@ public class Main extends Application {
         settingsPanel.setVisible(show);
         settingsPanel.setManaged(show);
         settingsPanel.setMouseTransparent(!show);
+        if (!show && currentScreen == Screen.MENU && mainMenuView != null) {
+            mainMenuView.requestMenuFocus();
+        }
     }
 
-    /** Show one of the three app screens and update all screen-dependent UI. */
+    /** Return from the exercise/session screen to the main menu. */
+    private void showMainMenu() {
+        showScreen(Screen.MENU);
+    }
+
+    /** Main menu: Select exercise opens the existing exercise/session setup screen. */
+    private void openExerciseSetup() {
+        showScreen(Screen.STARTUP);
+    }
+
+    /** Main menu: Load custom picks a MusicXML file and opens it in the setup screen. */
+    private void loadCustomFromMenu() {
+        File selectedFile = fileChooser.showOpenDialog(stage);
+        if (selectedFile == null) {
+            mainMenuView.requestMenuFocus();
+            return;
+        }
+        settings.clearCliOverride(SessionSettings.KEY_SCORE);
+        settings.rememberScore(selectedFile.getAbsolutePath());
+        saveSettings();
+        showScreen(Screen.STARTUP);
+        startupView.setStatus("Score selected \u2014 press Start session when ready");
+    }
+
+    /** Main menu: Settings toggles the shared settings panel over the menu. */
+    private void openMenuSettings() {
+        toggleSettings();
+    }
+
+    /** Main menu: open the tuner without changing the saved session mode. */
+    private void openTunerFromMenu() {
+        showScreen(Screen.TUNER);
+        startMic();
+    }
+
+    /** Main menu: finish any active recording and quit. */
+    private void exitApp() {
+        shutdownRecording();
+        if (stage != null) stage.close();
+        Platform.exit();
+    }
+
+    /** Show one of the four app screens and update all screen-dependent UI. */
     private void showScreen(Screen screen) {
         if (runState != RunState.IDLE && screen != Screen.PRACTICE) {
             stopPlayThrough();  // don't leave an exercise running in the background
         }
+        String takeSaved = null;
         if (currentScreen == Screen.PRACTICE && screen != Screen.PRACTICE
                 && takeRecorder != null && takeRecorder.isRecording()) {
             Path take = stopRecordingTake();
             updateRecordingUi();
-            if (take != null && screen == Screen.STARTUP) {
-                startupView.setStatus("Take saved to " + take);
-            }
+            if (take != null) takeSaved = "Take saved to " + take;
+        }
+        if (screen == Screen.TUNER && currentScreen != Screen.TUNER) {
+            tunerReturnScreen = currentScreen;
         }
         currentScreen = screen;
         tunerActive = screen == Screen.TUNER;
+        boolean menu = screen == Screen.MENU;
         boolean startup = screen == Screen.STARTUP;
 
+        setNodeVisible(mainMenuView, menu);
         setNodeVisible(startupView, startup);
-        setNodeVisible(header, !startup);
+        setNodeVisible(header, !startup && !menu);
         setNodeVisible(practiceCenter, screen == Screen.PRACTICE);
         setNodeVisible(practiceFooter, screen == Screen.PRACTICE);
         setNodeVisible(tunerView, tunerActive);
@@ -836,7 +895,14 @@ public class Main extends Application {
         updatePitchListenerEnabled();
         if (settingsPanel.isVisible()) toggleSettings();
 
+        if (menu) {
+            mainMenuView.setInstrument(settings.getTunerInstrument());
+            mainMenuView.setStatus(takeSaved);
+            mainMenuView.requestMenuFocus();
+            return;
+        }
         if (startup) {
+            if (takeSaved != null) startupView.setStatus(takeSaved);
             startupView.refresh();
             return;
         }
@@ -865,9 +931,12 @@ public class Main extends Application {
         showScreen(tunerActive ? Screen.PRACTICE : Screen.TUNER);
     }
 
-    /** Leave the tuner, returning to practice when a score is loaded, else setup. */
+    /** Leave the tuner, returning to the screen it was opened from. */
     private void returnFromTuner() {
-        showScreen(expectedNotes.isEmpty() ? Screen.STARTUP : Screen.PRACTICE);
+        Screen target = tunerReturnScreen == null ? Screen.MENU : tunerReturnScreen;
+        if (target == Screen.TUNER) target = Screen.MENU;
+        if (target == Screen.PRACTICE && expectedNotes.isEmpty()) target = Screen.MENU;
+        showScreen(target);
     }
 
     /** Shortcut from the setup screen: enter the tuner without a score. */
@@ -920,11 +989,13 @@ public class Main extends Application {
         updateTempoLabel();
     }
 
-    /** Persist a tuner instrument change (also clears any CLI override). */
+    /** Persist a tuner/menu instrument change (also clears any CLI override). */
     private void onTunerInstrumentChanged(TransposingInstrument instrument) {
         if (micInput != null) micInput.setSelectedInstrument(instrument);
         settings.applyValue(SessionSettings.KEY_TUNER_INSTRUMENT, instrument.key());
         settings.clearCliOverride(SessionSettings.KEY_TUNER_INSTRUMENT);
+        if (tunerView != null) tunerView.setInstrument(instrument);
+        if (mainMenuView != null) mainMenuView.setInstrument(instrument);
         saveSettings();
     }
 
@@ -1018,6 +1089,7 @@ public class Main extends Application {
         if (tunerView != null) tunerView.refreshSystemVolume();
         if (tunerView != null) tunerView.setInstrument(settings.getTunerInstrument());
         if (tunerView != null) tunerView.setReferencePitchHz(settings.getReferencePitchHz());
+        if (mainMenuView != null) mainMenuView.setInstrument(settings.getTunerInstrument());
         startupView.setStatus("Settings reset to defaults");
     }
 
@@ -1097,7 +1169,7 @@ public class Main extends Application {
 
     /** Apply everything configured on the setup screen and start the session. */
     private void startSession() {
-        if (currentScreen != Screen.STARTUP) return;
+        if (currentScreen != Screen.STARTUP && currentScreen != Screen.MENU) return;
 
         SessionSettings.Mode mode = settings.getMode();
         activeMode = mode;

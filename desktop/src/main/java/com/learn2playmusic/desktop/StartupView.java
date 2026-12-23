@@ -27,11 +27,12 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Session setup screen shown when the app launches. Everything that used to be
- * scattered across the header, settings panel and footer can be configured
- * here before a session starts. Values come from (and are written back to) a
- * shared {@link SessionSettings} instance, so the in-session settings panel
- * stays in sync.
+ * Exercise/session setup screen opened from the main menu's "Select exercise"
+ * (and via "Load custom"). Everything that used to be scattered across the
+ * header, settings panel and footer can be configured here before a session
+ * starts. Values come from (and are written back to) a shared
+ * {@link SessionSettings} instance, so the in-session settings panel stays in
+ * sync.
  */
 public final class StartupView extends VBox {
 
@@ -41,6 +42,7 @@ public final class StartupView extends VBox {
     private final Runnable onStart;
     private final Runnable onTuner;
     private final Runnable onReset;
+    private final Runnable onMenu;
 
     private final Map<String, Label> cliTags = new HashMap<>();
     private final Map<SessionSettings.Mode, ToggleButton> modeButtons = new LinkedHashMap<>();
@@ -73,13 +75,15 @@ public final class StartupView extends VBox {
     private boolean refreshing = false;
 
     public StartupView(SessionSettings settings, FileChooser fileChooser,
-                       Runnable onChanged, Runnable onStart, Runnable onTuner, Runnable onReset) {
+                       Runnable onChanged, Runnable onStart, Runnable onTuner,
+                       Runnable onReset, Runnable onMenu) {
         this.settings = settings;
         this.fileChooser = fileChooser;
         this.onChanged = onChanged;
         this.onStart = onStart;
         this.onTuner = onTuner;
         this.onReset = onReset;
+        this.onMenu = onMenu;
 
         getStyleClass().add("start-screen");
         VBox.setVgrow(this, Priority.ALWAYS);
@@ -96,8 +100,9 @@ public final class StartupView extends VBox {
     private Node createHeader() {
         VBox header = new VBox(4);
         header.getStyleClass().add("start-header");
-        Label title = label("Learn2Play Music  \u2014  Session setup", "start-title");
-        Label subtitle = label("Set everything up before you play. Last used settings are restored automatically.",
+        Label title = label("Learn2Play Music  \u2014  Select exercise", "start-title");
+        Label subtitle = label("Pick a score or recent exercise, then set up your session."
+                        + " Last used settings are restored automatically.",
                 "subtitle-label");
         HBox titleRow = new HBox(12, title, badgeLabel);
         titleRow.setAlignment(Pos.CENTER_LEFT);
@@ -128,13 +133,14 @@ public final class StartupView extends VBox {
     private Node createFooter() {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
+        Button menuBtn = bracketButton("[ \u2039 Main menu ]", onMenu);
         Button resetBtn = bracketButton("[ Reset to defaults ]", onReset);
         Button tunerBtn = bracketButton("[ Open tuner ]", onTuner);
 
         startBtn.getStyleClass().add("primary-button");
         startBtn.setOnAction(e -> onStart.run());
 
-        HBox footer = new HBox(10, statusLabel, spacer, resetBtn, tunerBtn, startBtn);
+        HBox footer = new HBox(10, menuBtn, statusLabel, spacer, resetBtn, tunerBtn, startBtn);
         footer.getStyleClass().add("start-footer");
         footer.setAlignment(Pos.CENTER_LEFT);
         return footer;
