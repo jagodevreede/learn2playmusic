@@ -44,9 +44,11 @@ public final class ExerciseMenuView extends StackPane {
 
     private final Runnable onBack;
     private final Consumer<Exercise> onChoose;
+    private final Consumer<Difficulty> onDifficultyChanged;
     private final ToIntFunction<String> progressPercent;
     private final PracticeRoomBackdrop backdrop = new PracticeRoomBackdrop();
     private final ArrowSelector<ExerciseFamily> familySelector;
+    private final ArrowSelector<Difficulty> difficultySelector;
     private final Label familyDescription = label("", "exercise-family-description");
     private final GridPane levelGrid = new GridPane();
     private final ScrollPane gridScroll = new ScrollPane(levelGrid);
@@ -62,9 +64,12 @@ public final class ExerciseMenuView extends StackPane {
     private int selectedIndex;
 
     public ExerciseMenuView(Consumer<Exercise> onChoose, Runnable onBack,
+                            Consumer<Difficulty> onDifficultyChanged,
                             ToIntFunction<String> progressPercent) {
         this.onChoose = onChoose != null ? onChoose : exercise -> { };
         this.onBack = onBack != null ? onBack : () -> { };
+        this.onDifficultyChanged = onDifficultyChanged != null
+                ? onDifficultyChanged : difficulty -> { };
         this.progressPercent = progressPercent != null ? progressPercent : id -> 0;
 
         getStyleClass().add("exercise-menu");
@@ -80,6 +85,14 @@ public final class ExerciseMenuView extends StackPane {
                 ExerciseCatalog.families(), ExerciseFamily::title, 272);
         familySelector.setOnChanged(this::showFamily);
         familySelector.focusedProperty().addListener((obs, oldV, newV) -> updateHint());
+
+        difficultySelector = new ArrowSelector<>("DIFFICULTY",
+                List.of(Difficulty.values()), UiChoices::difficultyLabel, 272);
+        difficultySelector.setOnChanged(difficulty -> {
+            backdrop.applyDifficulty(difficulty, true);
+            this.onDifficultyChanged.accept(difficulty);
+        });
+        difficultySelector.focusedProperty().addListener((obs, oldV, newV) -> updateHint());
 
         levelGrid.getStyleClass().add("level-grid");
         levelGrid.setHgap(TILE_GAP);
@@ -120,7 +133,7 @@ public final class ExerciseMenuView extends StackPane {
         footerRow.setAlignment(Pos.CENTER_LEFT);
 
         VBox content = new VBox(kicker, title, subtitle,
-                spacer(18), familySelector, familyDescription,
+                spacer(16), familySelector, spacer(8), difficultySelector, familyDescription,
                 spacer(10), gridScroll,
                 spacer(12), preview,
                 spacer(8), footerRow);
@@ -147,6 +160,8 @@ public final class ExerciseMenuView extends StackPane {
     }
 
     public void setDifficulty(Difficulty difficulty) {
+        if (difficulty == null) return;
+        difficultySelector.setValue(difficulty);
         backdrop.applyDifficulty(difficulty, false);
     }
 
@@ -342,7 +357,18 @@ public final class ExerciseMenuView extends StackPane {
         }
         if (familySelector.isFocused()) {
             if (code == KeyCode.TAB || code == KeyCode.DOWN) {
+                difficultySelector.requestFocus();
+                event.consume();
+            }
+            // Left/Right are handled by the ArrowSelector itself.
+            return;
+        }
+        if (difficultySelector.isFocused()) {
+            if (code == KeyCode.TAB || code == KeyCode.DOWN) {
                 levelGrid.requestFocus();
+                event.consume();
+            } else if (code == KeyCode.UP) {
+                familySelector.requestFocus();
                 event.consume();
             }
             // Left/Right are handled by the ArrowSelector itself.
@@ -405,9 +431,11 @@ public final class ExerciseMenuView extends StackPane {
 
     private void updateHint() {
         if (familySelector.isFocused()) {
-            hintLabel.setText("\u2190 \u2192  Exercise type    Tab  Levels    Esc  Back");
+            hintLabel.setText("\u2190 \u2192  Exercise type    Tab  Difficulty    Esc  Back");
+        } else if (difficultySelector.isFocused()) {
+            hintLabel.setText("\u2190 \u2192  Difficulty    Tab  Levels    Esc  Back");
         } else {
-            hintLabel.setText("\u2190 \u2191 \u2193 \u2192  Level    Tab  Exercise type    Enter  Open    Esc  Back");
+            hintLabel.setText("\u2190 \u2191 \u2193 \u2192  Level    Tab  Options    Enter  Open    Esc  Back");
         }
     }
 

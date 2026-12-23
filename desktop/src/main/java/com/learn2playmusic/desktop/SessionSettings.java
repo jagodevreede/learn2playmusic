@@ -19,7 +19,7 @@ import java.util.stream.Collectors;
 
 /**
  * All user-configurable session options, shared by the startup screen, the
- * in-session settings panel and the CLI.
+ * settings menu and the CLI.
  *
  * <p>Values are persisted as a plain {@link Properties} file under
  * {@code ~/.learn2playmusic/settings.properties}. CLI-provided values are
@@ -42,7 +42,6 @@ public final class SessionSettings {
     /** Furthest progress per generated exercise id, stored as whole percentages. */
     public static final String KEY_EXERCISE_PROGRESS = "exercise-progress";
     public static final String KEY_MODE = "mode";
-    public static final String KEY_START_MIC = "start-mic";
     public static final String KEY_START_CLICK = "start-click";
     public static final String KEY_TEMPO = "tempo";
     public static final String KEY_METRO_SOUND = "metro-sound";
@@ -74,7 +73,6 @@ public final class SessionSettings {
     private final Map<String, Integer> exerciseProgress = new LinkedHashMap<>();
     private final List<String> recentScores = new ArrayList<>();
     private Mode mode = Mode.GUIDED;
-    private boolean startMic = true;
     private boolean startClick = false;
     private TempoSource tempoSource = TempoSource.AUTO;
     private double manualBpm = 120.0;
@@ -144,7 +142,6 @@ public final class SessionSettings {
                 .collect(Collectors.joining("|")));
         p.setProperty("recent-scores", String.join("|", recentScores));
         put(p, KEY_MODE, mode.name().replace('_', '-').toLowerCase(Locale.ROOT));
-        put(p, KEY_START_MIC, Boolean.toString(startMic));
         put(p, KEY_START_CLICK, Boolean.toString(startClick));
         put(p, KEY_TEMPO, tempoSource == TempoSource.AUTO
                 ? "auto" : UiFormatting.trimNumber(manualBpm));
@@ -190,7 +187,6 @@ public final class SessionSettings {
         recentScores.clear();
         recentScores.addAll(source.recentScores);
         mode = source.mode;
-        startMic = source.startMic;
         startClick = source.startClick;
         tempoSource = source.tempoSource;
         manualBpm = source.manualBpm;
@@ -230,7 +226,6 @@ public final class SessionSettings {
                 }
             }
             case KEY_MODE -> mode = parseEnum(Mode.class, value);
-            case KEY_START_MIC -> startMic = parseBoolean(value);
             case KEY_START_CLICK -> startClick = parseBoolean(value);
             case KEY_TEMPO -> {
                 if (value.equalsIgnoreCase("auto")) {
@@ -423,7 +418,6 @@ public final class SessionSettings {
     public List<String> getRecentScores() { return recentScores; }
     public Mode getMode() { return mode; }
     public void setMode(Mode mode) { this.mode = mode; }
-    public boolean isStartMic() { return startMic; }
     public boolean isStartClick() { return startClick; }
     public TempoSource getTempoSource() { return tempoSource; }
     public double getManualBpm() { return manualBpm; }

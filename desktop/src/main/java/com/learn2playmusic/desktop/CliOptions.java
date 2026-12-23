@@ -26,9 +26,8 @@ public final class CliOptions {
             SessionSettings.KEY_TUNER_INSTRUMENT);
 
     private static final Set<String> BOOLEAN_KEYS = Set.of(
-            SessionSettings.KEY_START_MIC, SessionSettings.KEY_START_CLICK,
-            SessionSettings.KEY_FEEDBACK, SessionSettings.KEY_REMEMBER,
-            SessionSettings.KEY_RECORD);
+            SessionSettings.KEY_START_CLICK, SessionSettings.KEY_FEEDBACK,
+            SessionSettings.KEY_REMEMBER, SessionSettings.KEY_RECORD);
 
     public boolean help;
     public boolean autoStart;
@@ -160,7 +159,6 @@ public final class CliOptions {
                 Score & mode
                   --score <file>            MusicXML score to load (also accepted as first positional arg)
                   --mode guided|free|first-note|tuner  Session mode (default: guided)
-                  --start-mic[=false]       Start the microphone with the session (default: true)
                   --start-click[=false]     Start the click track with the session (default: false)
                   --feedback[=false]        Colour notes green/red while playing (default: true)
                   --record[=false]          Record each play-through as a numbered MP3 take

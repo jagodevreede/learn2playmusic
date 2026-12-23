@@ -20,13 +20,13 @@ class CliOptionsTest {
         CliOptions cli = CliOptions.parse(new String[]{
                 "/tmp/score.mxl", "--mode", "free", "--tempo=132",
                 "--metro-sound", "WOODBLOCK", "--count-in", "4",
-                "--difficulty", "hard", "--start-mic=false", "--feedback=false",
+                "--difficulty", "hard", "--feedback=false",
                 "--no-save", "--autostart"
         });
         assertFalse(cli.hasErrors());
         assertTrue(cli.autoStart);
         assertTrue(cli.noSave);
-        assertEquals(8, cli.overrides.size());
+        assertEquals(7, cli.overrides.size());
 
         SessionSettings s = SessionSettings.defaults();
         cli.applyTo(s);
@@ -37,7 +37,6 @@ class CliOptionsTest {
         assertEquals(Metronome.Sound.WOODBLOCK, s.getMetronomeSound());
         assertEquals(4, s.getCountInBars());
         assertEquals(Difficulty.HARD, s.getDifficulty());
-        assertFalse(s.isStartMic());
         assertFalse(s.isShowFeedback());
     }
 
@@ -48,7 +47,7 @@ class CliOptionsTest {
 
         CliOptions cli = CliOptions.parse(new String[]{
                 "--score", "/tmp/cli.mxl", "--mode", "free",
-                "--start-mic=false", "--start-click=true",
+                "--start-click=true",
                 "--tempo", "180", "--metro-sound", "WOODBLOCK", "--count-in", "4",
                 "--difficulty", "hard", "--pitch-cents", "70", "--timing-ms", "40",
                 "--mic-device", "USB Mic", "--ref-pitch", "442", "--theme", "dark",
@@ -65,7 +64,6 @@ class CliOptionsTest {
         s.save(file);
         SessionSettings reloaded = SessionSettings.load(file);
         assertEquals(SessionSettings.defaults().getMode(), reloaded.getMode());
-        assertTrue(reloaded.isStartMic());
         assertFalse(reloaded.isStartClick());
         assertEquals(SessionSettings.TempoSource.AUTO, reloaded.getTempoSource());
         assertEquals(Metronome.Sound.CLICK, reloaded.getMetronomeSound());

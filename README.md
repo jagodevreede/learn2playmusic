@@ -33,17 +33,18 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
    same setting the tuner uses for written pitch and playable-range filtering,
    and is remembered between launches. A matching **Difficulty** row cycles Easy / Medium / Hard
    (Tab moves focus between the two selector rows) and stays in sync with the
-   setup screen and settings panel. Difficulty also grades the room lighting —
+   setup screen and exercise library. Difficulty also grades the room lighting —
    warm gold for Easy, neutral for Medium, cool and dimmer for Hard — using a
    tint gradient and color-adjust effect.
    Menu entries (use Up/Down and Enter, or the mouse): **Select exercise**
    (opens the exercise library below), **Load custom** (pick a MusicXML file
-   and open it in the setup screen), **Settings** (opens the shared settings
-   panel over the menu), **Tuner**, and **Exit**.
+   and open it in the setup screen), **Settings** (opens the full-screen
+   settings menu in the same room style), **Tuner**, and **Exit**.
 2. **Select exercise** opens the **Exercise library** in the same room style as
    the main menu. Switch the **Exercise type** (`Chromatic`, `Scales`,
-   `Arpeggios`, `Octave jumps`) with the selector or Tab + Left/Right, then
-   pick a numbered level tile with the arrows/mouse and Enter. Each tile shows
+   `Arpeggios`, `Octave jumps`) and **Difficulty** (Easy / Medium / Hard) with
+   the selectors, Tab + Left/Right, then pick a numbered level tile with the
+   arrows/mouse and Enter. Each tile shows
    a miniature staff sketch of the level and a green bar for the furthest
    progress reached in that level; the selected tile's preview lists title,
    written range, tempo, bars, notes and best progress. Levels are generated
@@ -59,26 +60,36 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
    - **Session mode**: Guided practice (count-in + play-through + scoring), Start
      on first note (scored run that begins with your first note; no count-in),
      Free practice (mic + click, no scoring) or Tuner only
-   - **Start behaviour**: start the mic and/or click track automatically
+   - **Start behaviour**: start the click track automatically (the microphone
+     always starts with the session)
    - **Tempo & click**: auto from score or manual BPM, metronome sound, count-in
      bars (disabled in first-note mode; the saved value is kept for other modes)
-   - **Difficulty & judging**: Easy / Medium / Hard, with `TODO` placeholders for
-     adjustable pitch/timing windows
-   - **Audio & hardware / Appearance**: input device, A4 reference pitch, theme,
-     zoom, feedback colours, "remember these settings"
+   - **Difficulty & judging**: Easy / Medium / Hard
+   - **Audio & hardware / Appearance**: A4 reference pitch, recording folder,
+     feedback colours, "remember these settings"
 4. Press `[ ▶ Start session ]`; `[ Open tuner ]` works without a score.
    Settings and exercise best-progress are saved under
    `~/.learn2playmusic/settings.properties` and restored on the next launch.
    `[ Reset to defaults ]` clears them.
-5. During the session the existing `[ Settings ]` panel still works — it is bound
-   to the same settings and changes are saved too. `[ Setup ]` in the header
-   returns to the setup screen. On setup, `[ ‹ Exercises ]` returns to the
-   library when a generated exercise is selected, otherwise `[ ‹ Main menu ]`
-   returns to the main menu. The tuner's return button goes back to the screen
-   it was opened from.
-6. The mic icon in the bottom-right HUD is clickable: grey with a red slash when
-   off, green when on (tooltip / accessible text reflect the state)
-7. Use `▶ Play Through` and `[ ■ Stop ]` in the bottom bar to run another exercise.
+5. During the session the **Settings** header button opens the full-screen
+   **Settings menu** — it is bound to the same settings and changes are saved
+   too. The settings menu uses the main menu's practice-room backdrop and warm
+   glass styling: arrow selectors for **Tempo**, **Metronome** sound and
+   **Count-in**, plus cards with **Start/Stop Metronome** and **Record each
+   play-through** (press `Esc` or the back button to leave). Difficulty is
+   chosen in the main menu and exercise library rather than here. The
+   microphone starts automatically for practice and tuner sessions; there is no
+   on/off control for it. The play screen reuses the same warm header, sheet
+   frame and HUD styling with a plain dark stage behind the white page.
+   `[ Setup ]` in the header returns to the setup screen;
+   the top-left back button (`‹ Exercises` for a generated exercise,
+   `‹ Main menu` otherwise, or `Esc`) returns to the exercise library or
+   main menu using the same rule as the setup screen. On setup,
+   `[ ‹ Exercises ]` returns to the library when a generated exercise is
+   selected, otherwise `[ ‹ Main menu ]` returns to the main menu. The tuner's
+   return button and the header back button go back to the screen it was
+   opened from.
+6. Use `▶ Play Through` and `[ ■ Stop ]` in the bottom bar to run another exercise.
    In first-note mode the button reads `[ ● Arm first-note run ]`: press it, then
    play the first note of the piece — the click, cursor and scoring begin together
    on that onset, with no count-in. Low-confidence noise does not trigger the run,
@@ -89,20 +100,23 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
    meter are shown in the bottom HUD. A record button next to the tuning-fork
    icon in the footer toggles recording manually and shows a red dot while
    recording, grey when idle.
-8. Tick **Record each play-through (MP3)** on the setup screen (or **Record
-   takes** in the `[ Settings ]` panel) to save your playing. The first run asks
+7. Tick **Record each play-through (MP3)** on the setup screen (or in the
+   **Settings** menu) to save your playing. The first run asks
     which folder to save into (the last folder is offered again next time;
     cancelling uses `~/Learn2PlayMusic/recordings`). Each `Play Through` run
     becomes one `<score-title>-N-score-P.mp3` file (P = the run's score points) — `1`, `2`, `3`, … continue across
     sessions, so takes are never overwritten. An active take is finalized when
-    you press Stop, play the last note, stop the mic, leave the practice screen
-    or quit the app; a red `● REC` marker appears in the footer while recording.
+    you press Stop, play the last note, leave the practice screen or quit the
+    app; a red `● REC` marker appears in the footer while recording.
     In first-note mode recording starts when the run is armed; leading silence
     is trimmed at the trigger (keeping a short pre-roll for the note's attack),
     and a cancelled armed run writes no MP3 and uses up no take number.
 
-The UI uses a dark rounded "practice studio" theme like the reference screenshot;
-the sheet-music page itself stays white on purpose.
+The main menu, exercise library, settings menu and play screen share a warm,
+game-style "practice studio" look: a room backdrop with difficulty lighting,
+translucent dark panels, cream/gold type, rounded cards and green accents. The
+play screen uses a plain dark stage behind the sheet music; the sheet-music
+page itself stays white on purpose.
 
 ### CLI options
 Every setup option can be passed on the command line. CLI values are **one-off
@@ -118,12 +132,13 @@ mvn -q exec:java -pl desktop \
 
 Common options: `--score <file>` (also accepted as a positional argument),
 `--mode guided|free|first-note|tuner`, `--tempo auto|<bpm>`, `--metro-sound CLICK|KICK|RIMSHOT|WOODBLOCK|COWBELL|NONE`,
-`--count-in 0|1|2|4` (accepted but ignored in first-note mode), `--difficulty easy|medium|hard`, `--start-mic[=false]`,
+`--count-in 0|1|2|4` (accepted but ignored in first-note mode), `--difficulty easy|medium|hard`,
 `--start-click[=false]`, `--feedback[=false]`, `--record[=false]`,
 `--record-dir <folder>` (skips the folder prompt for that run),
 `--theme light|dark`, `--zoom fit|<percent>`, `--ref-pitch <hz>`, `--autostart`,
-`--reset-settings`, `--no-save`, `--settings-file <path>`. Options still marked `TODO` in the UI (mic device,
-adjustable judging windows, dark theme) are accepted but not wired up yet.
+`--reset-settings`, `--no-save`, `--settings-file <path>`. Placeholder options
+(mic device, adjustable judging windows, dark theme, fixed zoom) are still
+accepted but not wired up yet; their unfinished UI rows are not shown.
 
 MuseScore exports are lightly pre-processed before engraving: long editorial
 `slurring may be omitted...` notes that overlap the staff are removed, and when
@@ -138,7 +153,7 @@ when the tuner opens. The tuner
 uses the same microphone input, finds the closest equal-tempered note using the
 selected A4 reference pitch (440 Hz by default),
 and shows the cents deviation on a ±50 ¢ meter: green = in tune (±5 ¢),
-amber = close (±25 ¢), red = off. Stop/Start controls remain in the tuner footer.
+amber = close (±25 ¢), red = off.
 Scoring is paused while the tuner is open. The note is shown as written for
 the instrument picked in the dropdown (Baritone Saxophone by default; the main menu's instrument
 row selects the same setting, as does `--tuner-instrument` on the CLI), while the
@@ -269,7 +284,7 @@ Run with `-Ddemo.startup=true` to capture the main menu screen, or
 mvn -q exec:java -pl desktop -Dexec.mainClass=com.learn2playmusic.desktop.Main -Ddemo.startup=true
 mvn -q exec:java -pl desktop -Dexec.mainClass=com.learn2playmusic.desktop.Main -Dexec.args="<file>" -Ddemo.screenshot=true
 ```
-Add `-Ddemo.settings=true` to also open the settings panel, `-Ddemo.notes=true`
+Add `-Ddemo.settings=true` to also open the settings menu, `-Ddemo.notes=true`
 to paint sample green/gray/red note feedback, `-Ddemo.exercises=true` to capture
 the exercise library, or `-Ddemo.tuner=true` to capture the tuner screen (with
 sample values).

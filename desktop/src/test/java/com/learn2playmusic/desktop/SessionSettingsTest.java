@@ -18,7 +18,6 @@ class SessionSettingsTest {
     void defaultsMatchTheCurrentGame() {
         SessionSettings s = SessionSettings.defaults();
         assertEquals(SessionSettings.Mode.GUIDED, s.getMode());
-        assertTrue(s.isStartMic());
         assertFalse(s.isStartClick());
         assertEquals(SessionSettings.TempoSource.AUTO, s.getTempoSource());
         assertEquals(120.0, s.getManualBpm());
@@ -123,7 +122,6 @@ class SessionSettingsTest {
         SessionSettings s = SessionSettings.defaults();
         s.rememberScore("/tmp/score.mxl");
         s.applyValue(SessionSettings.KEY_MODE, "free");
-        s.applyValue(SessionSettings.KEY_START_MIC, "false");
         s.applyValue(SessionSettings.KEY_START_CLICK, "true");
         s.applyValue(SessionSettings.KEY_TEMPO, "144");
         s.applyValue(SessionSettings.KEY_METRO_SOUND, "COWBELL");
@@ -147,7 +145,6 @@ class SessionSettingsTest {
         s.resetToDefaults();
         SessionSettings defaults = SessionSettings.defaults();
         assertEquals(defaults.getMode(), s.getMode());
-        assertTrue(s.isStartMic());
         assertFalse(s.isStartClick());
         assertEquals(defaults.getTempoSource(), s.getTempoSource());
         assertEquals(defaults.getManualBpm(), s.getManualBpm());

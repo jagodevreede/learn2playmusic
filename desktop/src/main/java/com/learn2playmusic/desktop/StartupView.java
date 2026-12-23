@@ -29,10 +29,9 @@ import java.util.Map;
 /**
  * Exercise/session setup screen opened from the main menu's "Select exercise"
  * (and via "Load custom"). Everything that used to be scattered across the
- * header, settings panel and footer can be configured here before a session
+ * header, settings menu and footer can be configured here before a session
  * starts. Values come from (and are written back to) a shared
- * {@link SessionSettings} instance, so the in-session settings panel stays in
- * sync.
+ * {@link SessionSettings} instance, so the settings menu stays in sync.
  */
 public final class StartupView extends VBox {
 
@@ -52,7 +51,6 @@ public final class StartupView extends VBox {
     private final Label badgeLabel = label("", "start-badge");
     private final Label scoreSummary = label("No score selected", "score-summary");
     private final Label tempoNote = label("", "hint-label");
-    private final CheckBox startMicBox = checkBox("Start mic automatically");
     private final CheckBox startClickBox = checkBox("Start click track");
     private final CheckBox feedbackBox = checkBox("Note feedback colours");
     private final CheckBox rememberBox = checkBox("Remember these settings");
@@ -63,9 +61,6 @@ public final class StartupView extends VBox {
     private final ChoiceBox<String> countInBox = new ChoiceBox<>();
     private final ChoiceBox<Difficulty> difficultyBox = new ChoiceBox<>();
     private final TextField bpmField = numberField();
-    // TODO rows stay read-only placeholders, just like the in-session settings panel.
-    private final Label pitchValue = label("\u00b150\u00a2", "settings-label");
-    private final Label timingValue = label("\u00b130ms", "settings-label");
     private final Label refPitchValue = label("440 Hz  (A4)", "settings-label");
     private final Button startBtn = new Button("[ \u25B6 Start session ]");
     private Button backBtn;
@@ -184,7 +179,7 @@ public final class StartupView extends VBox {
                 label("Guided: count-in + play-through + scoring. Start on first note: guided scoring"
                                 + " with no count-in \u2014 play the first note to begin. Free: mic and click, no scoring.",
                         "hint-label"),
-                namedRow("Start behaviour", new HBox(18, startMicBox, startClickBox)));
+                namedRow("Start behaviour", startClickBox));
         return card;
     }
 
@@ -218,47 +213,30 @@ public final class StartupView extends VBox {
                 namedRow("Difficulty", new HBox(8, difficultyBox,
                         tagLabel(SessionSettings.KEY_DIFFICULTY))),
                 label("Easy: right note only (cap 500)  \u00b7  Medium: forgiving timing (750)  \u00b7  Hard: real tempo (1000)",
-                        "hint-label"),
-                sectionLabel("Advanced judging (available in a later version)"),
-                namedRow("Pitch window", new HBox(8,
-                        pitchValue, todo("Adjustable"),
-                        tagLabel(SessionSettings.KEY_PITCH_CENTS))),
-                namedRow("Timing window", new HBox(8,
-                        timingValue, todo("Adjustable"),
-                        tagLabel(SessionSettings.KEY_TIMING_MS))));
+                        "hint-label"));
         return card;
     }
 
     private VBox audioCard() {
         VBox card = card("05  AUDIO & HARDWARE");
         card.getChildren().addAll(
-                namedRow("Input device", new HBox(8,
-                        label("System default", "settings-label"), todo("Device selection"),
-                        tagLabel(SessionSettings.KEY_MIC_DEVICE))),
                 namedRow("Reference pitch", new HBox(8, refPitchValue,
                         tagLabel(SessionSettings.KEY_REF_PITCH))),
                 namedRow("Recording", new HBox(8, recordBox,
                         tagLabel(SessionSettings.KEY_RECORD))),
                 namedRow("Save takes to", new HBox(8, recordDirLabel,
-                        tagLabel(SessionSettings.KEY_RECORD_DIR))),
-                label("TODO: input gain \u00b7 click volume \u00b7 latency calibration", "hint-label"));
+                        tagLabel(SessionSettings.KEY_RECORD_DIR))));
         return card;
     }
 
     private VBox appearanceCard() {
         VBox card = card("06  APPEARANCE");
         card.getChildren().addAll(
-                namedRow("Sheet theme", new HBox(8,
-                        label("Light", "settings-label"), todo("Dark theme"),
-                        tagLabel(SessionSettings.KEY_THEME))),
-                namedRow("Zoom", new HBox(8,
-                        label("Fit width", "settings-label"), todo("Fixed zoom"),
-                        tagLabel(SessionSettings.KEY_ZOOM))),
                 namedRow("Feedback", new HBox(8, feedbackBox,
                         tagLabel(SessionSettings.KEY_FEEDBACK))),
                 namedRow("Persistence", new HBox(8, rememberBox,
                         tagLabel(SessionSettings.KEY_REMEMBER))),
-                label("// settings can also be changed later in the Settings panel", "hint-label"));
+                label("// settings can also be changed later in the Settings menu", "hint-label"));
         return card;
     }
 
@@ -331,7 +309,6 @@ public final class StartupView extends VBox {
                 changed();
             });
 
-            bindCheckBox(startMicBox, SessionSettings.KEY_START_MIC);
             bindCheckBox(startClickBox, SessionSettings.KEY_START_CLICK);
             bindCheckBox(feedbackBox, SessionSettings.KEY_FEEDBACK);
             bindCheckBox(rememberBox, SessionSettings.KEY_REMEMBER);
@@ -368,7 +345,6 @@ public final class StartupView extends VBox {
             lastMode = settings.getMode();
             modeButtons.get(lastMode).setSelected(true);
 
-            startMicBox.setSelected(settings.isStartMic());
             startClickBox.setSelected(settings.isStartClick());
             feedbackBox.setSelected(settings.isShowFeedback());
             rememberBox.setSelected(settings.isRemember());
@@ -387,8 +363,6 @@ public final class StartupView extends VBox {
             difficultyBox.setValue(settings.getDifficulty());
             syncTempoNote();
 
-            pitchValue.setText("\u00b1" + settings.getPitchCents() + "\u00a2");
-            timingValue.setText("\u00b1" + settings.getTimingMs() + "ms");
             refPitchValue.setText(UiFormatting.trimNumber(settings.getReferencePitchHz()) + " Hz  (A4)");
             updateTags();
             updateStartButton();
@@ -565,13 +539,6 @@ public final class StartupView extends VBox {
     private static Label label(String text, String styleClass) {
         Label l = new Label(text);
         l.getStyleClass().add(styleClass);
-        return l;
-    }
-
-    private static Label todo(String text) {
-        Label l = new Label("TODO: " + text);
-        l.getStyleClass().add("todo-chip");
-        l.setDisable(true);
         return l;
     }
 

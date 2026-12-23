@@ -10,6 +10,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
@@ -38,7 +39,7 @@ public final class ArrowSelector<T> extends HBox {
         if (values == null || values.isEmpty()) {
             throw new IllegalArgumentException("ArrowSelector needs at least one value");
         }
-        this.values = List.copyOf(values);
+        this.values = new ArrayList<>(values);
         this.labeler = labeler;
         this.caption = caption == null ? "" : caption;
 
@@ -85,6 +86,23 @@ public final class ArrowSelector<T> extends HBox {
             throw new IllegalArgumentException("Unknown value: " + value);
         }
         index = newIndex;
+        updateLabels();
+    }
+
+    /**
+     * Replace the selectable values without firing the change callback. Keeps
+     * the current selection when it is still present; otherwise shows the first
+     * value. Used by the settings menu for an arbitrary manual BPM.
+     */
+    public void setValues(List<T> newValues) {
+        if (newValues == null || newValues.isEmpty()) {
+            throw new IllegalArgumentException("ArrowSelector needs at least one value");
+        }
+        T current = getValue();
+        values.clear();
+        values.addAll(newValues);
+        int currentIndex = values.indexOf(current);
+        index = currentIndex >= 0 ? currentIndex : 0;
         updateLabels();
     }
 

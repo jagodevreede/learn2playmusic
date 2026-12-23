@@ -52,7 +52,7 @@ public class TunerView extends VBox implements MicInput.PitchListener, MicInput.
     private final Label noteLabel = label("", "tuner-note");
     private final Label centsLabel = label("\u2014 \u00A2", "tuner-cents");
     private final Label freqLabel = label("\u2014 Hz", "tuner-freq");
-    private final Label statusLabel = label("Start the mic, then play a sustained note", "tuner-hint");
+    private final Label statusLabel = label("Play a sustained note", "tuner-hint");
     private final Label referencePitchLabel = label("", "tuner-hint");
     private final Label levelLabel = label("Input level \u2014 play a note", "tuner-hint");
     private final Label percentLabel = label("\u2014%", "tuner-freq");
@@ -404,7 +404,7 @@ public class TunerView extends VBox implements MicInput.PitchListener, MicInput.
         centsLabel.setText("\u2014 \u00A2");
         centsLabel.setStyle("-fx-text-fill: #8d9195;");
         freqLabel.setText("\u2014 Hz");
-        statusLabel.setText("Start the mic, then play a sustained note");
+        statusLabel.setText("Play a sustained note");
         needle.setFill(Color.web("#414548"));
         needle.setTranslateX(0);
         shownPeakDb = -96.0;
