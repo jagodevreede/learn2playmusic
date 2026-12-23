@@ -633,3 +633,146 @@
         rgba(16, 30, 56, 0.24) 45%,
         rgba(28, 54, 96, 0.30) 100%);
 }
+
+/* ---------- Exercise library ---------- */
+
+.exercise-menu {
+    -fx-background-color: #120f0c;
+}
+
+.exercise-menu-scrim {
+    -fx-background-color: linear-gradient(to right,
+        rgba(10, 8, 6, 0.94) 0%,
+        rgba(10, 8, 6, 0.88) 36%,
+        rgba(10, 8, 6, 0.62) 58%,
+        rgba(10, 8, 6, 0.16) 82%,
+        rgba(10, 8, 6, 0.0) 100%);
+}
+
+.exercise-menu-content {
+    -fx-padding: 26 48 24 58;
+}
+
+.exercise-family-description {
+    -fx-text-fill: #d5c6ab;
+    -fx-font-size: 12px;
+    -fx-padding: 8 0 0 2;
+}
+
+.exercise-grid-scroll {
+    -fx-background-color: transparent;
+    -fx-background: transparent;
+    -fx-padding: 0;
+    -fx-border-color: transparent;
+}
+
+.exercise-grid-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+
+.exercise-grid-scroll .scroll-bar:vertical {
+    -fx-background-color: transparent;
+    -fx-pref-width: 8;
+}
+
+.exercise-grid-scroll .scroll-bar:vertical .thumb {
+    -fx-background-color: rgba(255, 236, 196, 0.28);
+    -fx-background-radius: 4;
+}
+
+.exercise-grid-scroll .scroll-bar:vertical .track,
+.exercise-grid-scroll .scroll-bar:vertical .increment-button,
+.exercise-grid-scroll .scroll-bar:vertical .decrement-button {
+    -fx-background-color: transparent;
+}
+
+.level-grid {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.level-grid:focused {
+    -fx-background-color: transparent;
+}
+
+.level-tile {
+    -fx-background-color: rgba(16, 13, 10, 0.58);
+    -fx-background-radius: 10;
+    -fx-border-color: rgba(255, 236, 196, 0.16);
+    -fx-border-radius: 10;
+    -fx-border-width: 1;
+    -fx-padding: 8 9 9 9;
+    -fx-alignment: top-left;
+    -fx-cursor: hand;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.35), 8, 0.1, 0, 2);
+}
+
+.level-tile:hover {
+    -fx-background-color: rgba(30, 24, 17, 0.74);
+    -fx-border-color: rgba(255, 236, 196, 0.48);
+}
+
+.level-tile.selected {
+    -fx-background-color: rgba(43, 182, 115, 0.25);
+    -fx-border-color: #4fd38f;
+    -fx-border-width: 1.5;
+}
+
+.level-number {
+    -fx-text-fill: #fff7e8;
+    -fx-font-size: 20px;
+    -fx-font-weight: bold;
+}
+
+.level-percent {
+    -fx-text-fill: #a9e6c4;
+    -fx-font-family: "Menlo", "Courier New", monospace;
+    -fx-font-size: 10px;
+    -fx-font-weight: bold;
+}
+
+.level-title {
+    -fx-text-fill: #fff2d8;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+}
+
+.level-progress-track {
+    -fx-background-color: rgba(255, 246, 231, 0.16);
+    -fx-background-radius: 99;
+    -fx-border-color: transparent;
+}
+
+.level-progress-fill {
+    -fx-background-color: #4fd38f;
+    -fx-background-radius: 99;
+}
+
+.exercise-preview {
+    -fx-background-color: rgba(16, 13, 10, 0.66);
+    -fx-background-radius: 12;
+    -fx-border-color: rgba(255, 236, 196, 0.16);
+    -fx-border-radius: 12;
+    -fx-border-width: 1;
+    -fx-padding: 11 14 12 14;
+    -fx-min-width: 622px;
+    -fx-max-width: 622px;
+}
+
+.exercise-preview-title {
+    -fx-text-fill: #fff7e8;
+    -fx-font-size: 19px;
+    -fx-font-weight: bold;
+}
+
+.exercise-preview-meta {
+    -fx-text-fill: #d5c6ab;
+    -fx-font-family: "Menlo", "Courier New", monospace;
+    -fx-font-size: 11px;
+}
+
+.exercise-preview-progress {
+    -fx-text-fill: #a9e6c4;
+    -fx-font-family: "Menlo", "Courier New", monospace;
+    -fx-font-size: 11px;
+}

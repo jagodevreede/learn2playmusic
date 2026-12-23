@@ -1,5 +1,7 @@
 package com.learn2playmusic.desktop;
 
+import com.learn2playmusic.core.exercise.Exercise;
+import com.learn2playmusic.core.exercise.ExerciseCatalog;
 import com.learn2playmusic.core.model.Note;
 import com.learn2playmusic.core.model.Score;
 import com.learn2playmusic.core.parser.MusicXmlParser;
@@ -51,6 +53,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Learn2Play Music - JavaFX practice UI.
@@ -61,7 +64,7 @@ import java.util.List;
  */
 public class Main extends Application {
 
-    private enum Screen { MENU, STARTUP, PRACTICE, TUNER }
+    private enum Screen { MENU, EXERCISES, STARTUP, PRACTICE, TUNER }
 
     /** ARMED means the run is waiting for the player's first note. */
     private enum RunState { IDLE, ARMED, RUNNING }
@@ -74,6 +77,10 @@ public class Main extends Application {
     private java.nio.file.Path settingsPath;
     private StartupView startupView;
     private MainMenuView mainMenuView;
+    private ExerciseMenuView exerciseMenuView;
+    /** Generated exercise currently loaded into the scorer, or null for custom files. */
+    private String loadedExerciseId;
+    private boolean progressDirty;
     private BorderPane header;
     private Button setupBtn;
     private Screen currentScreen = Screen.MENU;
@@ -183,6 +190,7 @@ public class Main extends Application {
             Platform.exit();
             return;
         }
+        resolveSelectedExerciseAtLaunch();
         if (Boolean.getBoolean("demo.tuner")) {
             settings.setMode(SessionSettings.Mode.TUNER);
         }
@@ -212,11 +220,15 @@ public class Main extends Application {
         createControls();
         startupView = new StartupView(settings, fileChooser,
                 this::saveSettings, this::startSession,
-                this::openTunerFromSetup, this::resetSettings, this::showMainMenu);
+                this::openTunerFromSetup, this::resetSettings, this::showMainMenu,
+                this::openExerciseLibrary);
         mainMenuView = new MainMenuView(settings.getTunerInstrument(), settings.getDifficulty(),
                 this::onTunerInstrumentChanged, this::onMenuDifficultyChanged,
-                this::openExerciseSetup, this::loadCustomFromMenu,
+                this::openExerciseLibrary, this::loadCustomFromMenu,
                 this::openMenuSettings, this::openTunerFromMenu, this::exitApp);
+        exerciseMenuView = new ExerciseMenuView(
+                this::selectExercise, this::showMainMenu,
+                settings::getExerciseProgressPercent);
 
         // ---------- Header -------------------------------------------------
         VBox headerLeft = new VBox(loadBtn);
@@ -252,9 +264,9 @@ public class Main extends Application {
         practiceFooter = createFooter();
         tunerFooter = createTunerFooter();
 
-        // Screen switcher: menu, setup, practice and tuner share the same window.
+        // Screen switcher: menu, exercise library, setup, practice and tuner share the window.
         StackPane screens = new StackPane(practiceCenter, tunerView, startupView,
-                mainMenuView, settingsPanel);
+                exerciseMenuView, mainMenuView, settingsPanel);
         StackPane.setAlignment(settingsPanel, Pos.TOP_RIGHT);
         StackPane.setMargin(settingsPanel, new Insets(10, 26, 0, 0));
         VBox.setVgrow(screens, Priority.ALWAYS);
@@ -295,6 +307,15 @@ public class Main extends Application {
 
         if (Boolean.getBoolean("demo.startup")) {
             Platform.runLater(() -> takeSnapshot(snapshotPath("startup.png").toString()));
+        }
+        if (Boolean.getBoolean("demo.exercises")) {
+            Platform.runLater(() -> {
+                showScreen(Screen.EXERCISES);
+                javafx.animation.PauseTransition pause =
+                        new javafx.animation.PauseTransition(javafx.util.Duration.millis(600));
+                pause.setOnFinished(e -> takeSnapshot(snapshotPath("exercises.png").toString()));
+                pause.play();
+            });
         }
 
         if (autoStart) {
@@ -825,9 +846,61 @@ public class Main extends Application {
         showScreen(Screen.MENU);
     }
 
-    /** Main menu: Select exercise opens the existing exercise/session setup screen. */
-    private void openExerciseSetup() {
-        showScreen(Screen.STARTUP);
+    /** Main menu: Select exercise opens the generated-exercise library. */
+    private void openExerciseLibrary() {
+        showScreen(Screen.EXERCISES);
+    }
+
+    /** Exercise library: materialise the level and go straight into the play screen. */
+    private void selectExercise(Exercise exercise) {
+        try {
+            Path file = ExerciseStore.write(exercise, settings.getTunerInstrument());
+            settings.selectExercise(exercise.id(), file.toString());
+            // Tuner-only is not an exercise session mode; picking a level starts practice.
+            if (settings.getMode() == SessionSettings.Mode.TUNER) {
+                settings.setMode(SessionSettings.Mode.GUIDED);
+            }
+            saveSettings();
+            startSession();
+        } catch (IOException ex) {
+            System.err.println("Could not generate exercise: " + ex.getMessage());
+        }
+    }
+
+    /** Recreate the selected exercise after the instrument (transposition) changes. */
+    private void regenerateSelectedExercise() {
+        String id = settings.getExerciseId();
+        if (id == null || settings.hasCliOverride(SessionSettings.KEY_SCORE)) return;
+        Optional<Exercise> exercise = ExerciseCatalog.find(id);
+        if (exercise.isEmpty()) {
+            settings.clearExerciseSelection();
+            return;
+        }
+        try {
+            Path file = ExerciseStore.write(exercise.get(), settings.getTunerInstrument());
+            settings.selectExercise(id, file.toString());
+        } catch (IOException ex) {
+            System.err.println("Could not regenerate exercise: " + ex.getMessage());
+        }
+    }
+
+    /** Refresh generated exercise XML at launch; settings only persist the level id. */
+    private void resolveSelectedExerciseAtLaunch() {
+        if (settings.hasCliOverride(SessionSettings.KEY_SCORE)) return;
+        String id = settings.getExerciseId();
+        if (id == null) return;
+        Optional<Exercise> exercise = ExerciseCatalog.find(id);
+        if (exercise.isEmpty()) {
+            settings.clearExerciseSelection();
+            return;
+        }
+        try {
+            Path file = ExerciseStore.write(exercise.get(), settings.getTunerInstrument());
+            settings.selectExercise(id, file.toString());
+        } catch (IOException ex) {
+            System.err.println("Could not prepare exercise '" + id + "': " + ex.getMessage());
+            settings.chooseScorePath(null);
+        }
     }
 
     /** Main menu: Load custom picks a MusicXML file and opens it in the setup screen. */
@@ -839,6 +912,7 @@ public class Main extends Application {
         }
         settings.clearCliOverride(SessionSettings.KEY_SCORE);
         settings.rememberScore(selectedFile.getAbsolutePath());
+        loadedExerciseId = null;
         saveSettings();
         showScreen(Screen.STARTUP);
         startupView.setStatus("Score selected \u2014 press Start session when ready");
@@ -862,7 +936,7 @@ public class Main extends Application {
         Platform.exit();
     }
 
-    /** Show one of the four app screens and update all screen-dependent UI. */
+    /** Show one of the app screens and update all screen-dependent UI. */
     private void showScreen(Screen screen) {
         if (runState != RunState.IDLE && screen != Screen.PRACTICE) {
             stopPlayThrough();  // don't leave an exercise running in the background
@@ -880,11 +954,13 @@ public class Main extends Application {
         currentScreen = screen;
         tunerActive = screen == Screen.TUNER;
         boolean menu = screen == Screen.MENU;
+        boolean library = screen == Screen.EXERCISES;
         boolean startup = screen == Screen.STARTUP;
 
         setNodeVisible(mainMenuView, menu);
+        setNodeVisible(exerciseMenuView, library);
         setNodeVisible(startupView, startup);
-        setNodeVisible(header, !startup && !menu);
+        setNodeVisible(header, !startup && !menu && !library);
         setNodeVisible(practiceCenter, screen == Screen.PRACTICE);
         setNodeVisible(practiceFooter, screen == Screen.PRACTICE);
         setNodeVisible(tunerView, tunerActive);
@@ -900,6 +976,14 @@ public class Main extends Application {
             mainMenuView.setDifficulty(settings.getDifficulty());
             mainMenuView.setStatus(takeSaved);
             mainMenuView.requestMenuFocus();
+            return;
+        }
+        if (library) {
+            exerciseMenuView.setInstrument(settings.getTunerInstrument());
+            exerciseMenuView.setDifficulty(settings.getDifficulty());
+            exerciseMenuView.focusExercise(settings.getExerciseId());
+            exerciseMenuView.refresh();
+            exerciseMenuView.requestLibraryFocus();
             return;
         }
         if (startup) {
@@ -995,6 +1079,7 @@ public class Main extends Application {
         if (micInput != null) micInput.setSelectedInstrument(instrument);
         settings.applyValue(SessionSettings.KEY_TUNER_INSTRUMENT, instrument.key());
         settings.clearCliOverride(SessionSettings.KEY_TUNER_INSTRUMENT);
+        regenerateSelectedExercise();
         if (tunerView != null) tunerView.setInstrument(instrument);
         if (mainMenuView != null) mainMenuView.setInstrument(instrument);
         saveSettings();
@@ -1067,6 +1152,10 @@ public class Main extends Application {
 
     /** Finish any active take and wait for its MP3 conversion before quitting. */
     private void shutdownRecording() {
+        if (progressDirty) {
+            saveSettings();
+            progressDirty = false;
+        }
         if (takeRecorder == null) return;
         if (takeRecorder.isRecording()) {
             if (runState == RunState.ARMED) takeRecorder.cancelTake();
@@ -1091,6 +1180,8 @@ public class Main extends Application {
     /** Discard saved settings and restore built-in defaults. */
     private void resetSettings() {
         settings.resetToDefaults();
+        progressDirty = false;
+        loadedExerciseId = null;
         if (cli != null) cli.overrides.clear();
         saveSettings();
         syncPanelFromSettings();
@@ -1103,6 +1194,7 @@ public class Main extends Application {
             mainMenuView.setInstrument(settings.getTunerInstrument());
             mainMenuView.setDifficulty(settings.getDifficulty());
         }
+        startupView.refresh();
         startupView.setStatus("Settings reset to defaults");
     }
 
@@ -1182,7 +1274,8 @@ public class Main extends Application {
 
     /** Apply everything configured on the setup screen and start the session. */
     private void startSession() {
-        if (currentScreen != Screen.STARTUP && currentScreen != Screen.MENU) return;
+        if (currentScreen != Screen.STARTUP && currentScreen != Screen.MENU
+                && currentScreen != Screen.EXERCISES) return;
 
         SessionSettings.Mode mode = settings.getMode();
         activeMode = mode;
@@ -1195,6 +1288,9 @@ public class Main extends Application {
 
         Path recordingDir = settings.isRecord() ? prepareRecording() : null;
         syncPanelFromSettings();
+        loadedExerciseId = settings.hasCliOverride(SessionSettings.KEY_SCORE)
+                ? null : settings.getExerciseId();
+        progressDirty = false;
         if (hasScore) {
             loadFileFrom(new File(score));
         }
@@ -1240,7 +1336,10 @@ public class Main extends Application {
         File selectedFile = fileChooser.showOpenDialog(stage);
         if (selectedFile == null) return;
         settings.clearCliOverride(SessionSettings.KEY_SCORE);
+        settings.rememberScore(selectedFile.getAbsolutePath());
+        loadedExerciseId = null;
         loadFileFrom(selectedFile);
+        saveSettings();
     }
 
     private void loadFileFrom(File selectedFile) {
@@ -1310,12 +1409,6 @@ public class Main extends Application {
             updateMicButtons();
             metroStartBtn.setDisable(false);
             playBtn.setDisable(false);
-
-            // A CLI-supplied score is a one-off; user-picked scores go into recents.
-            if (!settings.hasCliOverride(SessionSettings.KEY_SCORE)) {
-                settings.rememberScore(selectedFile.getAbsolutePath());
-                saveSettings();
-            }
             statusLabel.setText("Loaded " + expectedNotes.size() + " notes, " + tempoBpm + " bpm");
         } catch (Exception ex) {
             ex.printStackTrace();
@@ -1345,6 +1438,9 @@ public class Main extends Application {
             @Override
             public void onNoteResult(int noteIndex, boolean correct, int detectedMidiNote) {
                 Platform.runLater(() -> {
+                    if (runState != RunState.IDLE && loadedExerciseId != null) {
+                        recordRunProgress(noteIndex + 1);
+                    }
                     if (noteIndex < 0 || noteIndex >= noteElements.size()) return;
                     // On Easy the cursor steps with the played notes, not the beat.
                     if (scheduledPlayback != null) {
@@ -1607,9 +1703,23 @@ public class Main extends Application {
         statusLabel.setText("Play through \u2013 play along!");
     }
 
+    /** Remember the furthest judged note of a generated exercise's run. */
+    private void recordRunProgress(int notesJudged) {
+        if (loadedExerciseId == null || expectedNotes.isEmpty()) return;
+        int pitched = 0;
+        for (Note note : expectedNotes) {
+            if (!note.isRest) pitched++;
+        }
+        if (pitched <= 0) return;
+        if (settings.recordExerciseProgress(loadedExerciseId, notesJudged / (double) pitched)) {
+            progressDirty = true;
+        }
+    }
+
     /** Called on the FX thread once the scorer has judged the last note. */
     private void onExerciseComplete() {
         if (runState == RunState.IDLE) return;
+        recordRunProgress(expectedNotes.size());
         stopPlayThrough(true);
     }
 
@@ -1655,6 +1765,10 @@ public class Main extends Application {
             }
         }
         updateRecordingUi();
+        if (progressDirty) {
+            saveSettings();
+            progressDirty = false;
+        }
     }
 
     /** Colors the first few notes for screenshot verification only. */

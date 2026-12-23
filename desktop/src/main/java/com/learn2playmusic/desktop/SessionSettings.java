@@ -8,11 +8,14 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * All user-configurable session options, shared by the startup screen, the
@@ -34,6 +37,10 @@ public final class SessionSettings {
 
     // --- setting keys (also used as CLI option names) -----------------------
     public static final String KEY_SCORE = "score";
+    /** Built-in generated exercise id (e.g. {@code scales/c-major}), or null for a custom score. */
+    public static final String KEY_EXERCISE = "exercise";
+    /** Furthest progress per generated exercise id, stored as whole percentages. */
+    public static final String KEY_EXERCISE_PROGRESS = "exercise-progress";
     public static final String KEY_MODE = "mode";
     public static final String KEY_START_MIC = "start-mic";
     public static final String KEY_START_CLICK = "start-click";
@@ -63,6 +70,8 @@ public final class SessionSettings {
 
     // --- persisted fields ---------------------------------------------------
     private String scorePath;
+    private String exerciseId;
+    private final Map<String, Integer> exerciseProgress = new LinkedHashMap<>();
     private final List<String> recentScores = new ArrayList<>();
     private Mode mode = Mode.GUIDED;
     private boolean startMic = true;
@@ -127,6 +136,12 @@ public final class SessionSettings {
     public void save(Path path) throws IOException {
         Properties p = new Properties();
         put(p, KEY_SCORE, scorePath);
+        put(p, KEY_EXERCISE, exerciseId);
+        put(p, KEY_EXERCISE_PROGRESS, exerciseProgress.entrySet().stream()
+                .filter(entry -> entry.getValue() > 0)
+                .sorted(Map.Entry.comparingByKey())
+                .map(entry -> entry.getKey() + "=" + entry.getValue())
+                .collect(Collectors.joining("|")));
         p.setProperty("recent-scores", String.join("|", recentScores));
         put(p, KEY_MODE, mode.name().replace('_', '-').toLowerCase(Locale.ROOT));
         put(p, KEY_START_MIC, Boolean.toString(startMic));
@@ -169,6 +184,9 @@ public final class SessionSettings {
 
     private void copyValuesFrom(SessionSettings source) {
         scorePath = source.scorePath;
+        exerciseId = source.exerciseId;
+        exerciseProgress.clear();
+        exerciseProgress.putAll(source.exerciseProgress);
         recentScores.clear();
         recentScores.addAll(source.recentScores);
         mode = source.mode;
@@ -200,6 +218,8 @@ public final class SessionSettings {
         String value = raw.trim();
         switch (key) {
             case KEY_SCORE -> scorePath = value.isEmpty() ? null : value;
+            case KEY_EXERCISE -> exerciseId = value.isEmpty() ? null : value;
+            case KEY_EXERCISE_PROGRESS -> parseExerciseProgress(value);
             case "recent-scores" -> {
                 recentScores.clear();
                 for (String part : value.split("\\|")) {
@@ -273,6 +293,24 @@ public final class SessionSettings {
         throw new IllegalArgumentException("Expected true/false, got: " + value);
     }
 
+    private void parseExerciseProgress(String value) {
+        exerciseProgress.clear();
+        if (value == null || value.isBlank()) return;
+        for (String token : value.split("\\|")) {
+            int eq = token.indexOf('=');
+            if (eq <= 0 || eq == token.length() - 1) continue;
+            String id = token.substring(0, eq).trim();
+            try {
+                int percent = Integer.parseInt(token.substring(eq + 1).trim());
+                if (!id.isEmpty() && percent >= 0 && percent <= 100) {
+                    exerciseProgress.put(id, percent);
+                }
+            } catch (NumberFormatException ignored) {
+                // Ignore one bad entry instead of losing all stored progress.
+            }
+        }
+    }
+
     private static int parseInt(String value, int min, int max, String name) {
         int parsed;
         try {
@@ -299,14 +337,62 @@ public final class SessionSettings {
         return parsed;
     }
 
-    /** Remember the chosen score and add it to the front of the recent list. */
+    /** Remember the chosen custom score and add it to the front of the recent list. */
     public void rememberScore(String path) {
-        scorePath = path;
+        chooseScorePath(path);
         recentScores.remove(path);
         recentScores.add(0, path);
         if (recentScores.size() > MAX_RECENT_SCORES) {
             recentScores.subList(MAX_RECENT_SCORES, recentScores.size()).clear();
         }
+    }
+
+    /** Choose a custom/recent score; it is no longer a generated exercise. */
+    public void chooseScorePath(String path) {
+        scorePath = path;
+        exerciseId = null;
+    }
+
+    /** Select a generated exercise without adding its cache file to the recent list. */
+    public void selectExercise(String exerciseId, String generatedPath) {
+        if (exerciseId == null || exerciseId.isBlank()) {
+            throw new IllegalArgumentException("Exercise id is required");
+        }
+        this.exerciseId = exerciseId;
+        this.scorePath = generatedPath;
+    }
+
+    public void clearExerciseSelection() {
+        exerciseId = null;
+    }
+
+    public String getExerciseId() {
+        return exerciseId;
+    }
+
+    /** Furthest progress (0..100) reached in a generated exercise. */
+    public int getExerciseProgressPercent(String exerciseId) {
+        if (exerciseId == null) return 0;
+        return exerciseProgress.getOrDefault(exerciseId, 0);
+    }
+
+    public double getExerciseProgress(String exerciseId) {
+        return getExerciseProgressPercent(exerciseId) / 100.0;
+    }
+
+    /**
+     * Record how far a play-through got. Progress only moves forward and is
+     * kept as a whole percentage, so the library bars stay stable.
+     *
+     * @return true when the stored best progress increased
+     */
+    public boolean recordExerciseProgress(String exerciseId, double fraction) {
+        if (exerciseId == null || exerciseId.isBlank() || !Double.isFinite(fraction)) return false;
+        int percent = (int) Math.round(Math.max(0.0, Math.min(1.0, fraction)) * 100.0);
+        int previous = exerciseProgress.getOrDefault(exerciseId, 0);
+        if (percent <= previous) return false;
+        exerciseProgress.put(exerciseId, percent);
+        return true;
     }
 
     public boolean hasCliOverride(String key) {

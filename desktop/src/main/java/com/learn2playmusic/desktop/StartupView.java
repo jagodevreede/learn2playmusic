@@ -43,6 +43,7 @@ public final class StartupView extends VBox {
     private final Runnable onTuner;
     private final Runnable onReset;
     private final Runnable onMenu;
+    private final Runnable onExercises;
 
     private final Map<String, Label> cliTags = new HashMap<>();
     private final Map<SessionSettings.Mode, ToggleButton> modeButtons = new LinkedHashMap<>();
@@ -67,6 +68,7 @@ public final class StartupView extends VBox {
     private final Label timingValue = label("\u00b130ms", "settings-label");
     private final Label refPitchValue = label("440 Hz  (A4)", "settings-label");
     private final Button startBtn = new Button("[ \u25B6 Start session ]");
+    private Button backBtn;
 
     private final ToggleGroup modeGroup = new ToggleGroup();
     private final Tooltip countInUnavailableTooltip = new Tooltip(
@@ -76,7 +78,7 @@ public final class StartupView extends VBox {
 
     public StartupView(SessionSettings settings, FileChooser fileChooser,
                        Runnable onChanged, Runnable onStart, Runnable onTuner,
-                       Runnable onReset, Runnable onMenu) {
+                       Runnable onReset, Runnable onMenu, Runnable onExercises) {
         this.settings = settings;
         this.fileChooser = fileChooser;
         this.onChanged = onChanged;
@@ -84,6 +86,7 @@ public final class StartupView extends VBox {
         this.onTuner = onTuner;
         this.onReset = onReset;
         this.onMenu = onMenu;
+        this.onExercises = onExercises != null ? onExercises : onMenu;
 
         getStyleClass().add("start-screen");
         VBox.setVgrow(this, Priority.ALWAYS);
@@ -133,14 +136,14 @@ public final class StartupView extends VBox {
     private Node createFooter() {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        Button menuBtn = bracketButton("[ \u2039 Main menu ]", onMenu);
+        backBtn = bracketButton("[ \u2039 Main menu ]", this::goBack);
         Button resetBtn = bracketButton("[ Reset to defaults ]", onReset);
         Button tunerBtn = bracketButton("[ Open tuner ]", onTuner);
 
         startBtn.getStyleClass().add("primary-button");
         startBtn.setOnAction(e -> onStart.run());
 
-        HBox footer = new HBox(10, menuBtn, statusLabel, spacer, resetBtn, tunerBtn, startBtn);
+        HBox footer = new HBox(10, backBtn, statusLabel, spacer, resetBtn, tunerBtn, startBtn);
         footer.getStyleClass().add("start-footer");
         footer.setAlignment(Pos.CENTER_LEFT);
         return footer;
@@ -371,6 +374,7 @@ public final class StartupView extends VBox {
             rememberBox.setSelected(settings.isRemember());
             recordBox.setSelected(settings.isRecord());
             setRecordDir(settings.getRecordDir());
+            updateBackButton();
 
             String bpm = UiFormatting.trimNumber(settings.getManualBpm());
             ensureTempoItem(bpm);
@@ -412,6 +416,23 @@ public final class StartupView extends VBox {
         if (onChanged != null) onChanged.run();
     }
 
+    private boolean isGeneratedExerciseSelected() {
+        return settings.getExerciseId() != null
+                && !settings.hasCliOverride(SessionSettings.KEY_SCORE);
+    }
+
+    private void updateBackButton() {
+        if (backBtn != null) {
+            backBtn.setText(isGeneratedExerciseSelected()
+                    ? "[ \u2039 Exercises ]" : "[ \u2039 Main menu ]");
+        }
+    }
+
+    private void goBack() {
+        if (isGeneratedExerciseSelected()) onExercises.run();
+        else onMenu.run();
+    }
+
     private void chooseScore() {
         File file = fileChooser.showOpenDialog(getScene() == null ? null : getScene().getWindow());
         if (file == null) return;
@@ -420,6 +441,7 @@ public final class StartupView extends VBox {
         setScoreSummary(file.getAbsolutePath());
         rebuildRecents();
         updateTags();
+        updateBackButton();
         updateStartButton();
         setStatus("Score selected \u2014 press Start session when ready");
         if (onChanged != null) onChanged.run();
@@ -460,9 +482,10 @@ public final class StartupView extends VBox {
             File file = new File(path);
             Button b = bracketButton("[ " + file.getName() + " ]", () -> {
                 settings.clearCliOverride(SessionSettings.KEY_SCORE);
-                settings.setScorePath(path);
+                settings.chooseScorePath(path);
                 setScoreSummary(path);
                 updateTags();
+                updateBackButton();
                 updateStartButton();
                 setStatus("Score selected \u2014 press Start session when ready");
                 if (onChanged != null) onChanged.run();

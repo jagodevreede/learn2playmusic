@@ -2,33 +2,20 @@ package com.learn2playmusic.desktop;
 
 import com.learn2playmusic.core.scoring.Difficulty;
 
-import javafx.animation.FadeTransition;
-import javafx.animation.Interpolator;
-import javafx.animation.KeyFrame;
-import javafx.animation.KeyValue;
-import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.effect.ColorAdjust;
-import javafx.scene.image.Image;
-import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
-import javafx.scene.layout.Pane;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.shape.Rectangle;
-import javafx.util.Duration;
 
-import java.net.URL;
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Consumer;
 
 /**
@@ -39,9 +26,8 @@ import java.util.function.Consumer;
  * room in over the old one and persists the choice through the shared
  * {@link TransposingInstrument} setting (also used by the tuner's written-pitch
  * display and playable-range filter). Difficulty adds a subtle color grade
- * (warm golden for Easy, neutral for Medium, cool and moody for Hard) by
- * animating a gradient overlay and a {@link ColorAdjust} effect rather than
- * swapping in separate artwork.
+ * (warm golden for Easy, neutral for Medium, cool and moody for Hard) using
+ * the shared {@link PracticeRoomBackdrop}.
  *
  * <p>Keyboard: Up/Down selects a menu entry, Left/Right switches the
  * instrument (or whichever selector has Tab focus), Tab moves between the
@@ -49,13 +35,6 @@ import java.util.function.Consumer;
  * entry. Mouse hover selects entries too.
  */
 public final class MainMenuView extends StackPane {
-
-    static final String BACKGROUND_DIR = "/com/learn2playmusic/desktop/backgrounds/";
-    static final String FALLBACK_BACKGROUND = BACKGROUND_DIR + "base-loft-muse-scaled.jpg";
-
-    private static final Duration CROSSFADE = Duration.millis(260);
-    private static final List<String> TINT_STYLE_CLASSES =
-            List.of("tint-easy", "tint-medium", "tint-hard");
 
     private record Item(String label, Runnable action) { }
 
@@ -66,23 +45,12 @@ public final class MainMenuView extends StackPane {
     private final Consumer<Difficulty> onDifficultyChanged;
     private final List<Item> items = new ArrayList<>();
     private final List<Button> itemButtons = new ArrayList<>();
-    private final Map<TransposingInstrument, Image> imageCache =
-            new EnumMap<>(TransposingInstrument.class);
+    private final PracticeRoomBackdrop backdrop = new PracticeRoomBackdrop();
 
-    private final ImageView shownBackground = new ImageView();
-    private final ImageView fadingBackground = new ImageView();
-    private final Pane backgroundLayer = new Pane(shownBackground, fadingBackground);
-    private final ColorAdjust backgroundEffect = new ColorAdjust();
-    private final Region shownTint = new Region();
-    private final Region fadingTint = new Region();
-    private final StackPane tintLayer = new StackPane(shownTint, fadingTint);
     private final ArrowSelector<TransposingInstrument> instrumentSelector;
     private final ArrowSelector<Difficulty> difficultySelector;
     private final Label statusLabel = new Label();
 
-    private FadeTransition fade;
-    private Timeline tintTimeline;
-    private Difficulty tintFadingDifficulty;
     private TransposingInstrument instrument;
     private int selectedIndex = 0;
 
@@ -115,31 +83,13 @@ public final class MainMenuView extends StackPane {
         items.add(new Item("Tuner", nonNull(onTuner)));
         items.add(new Item("Exit", nonNull(onExit)));
 
-        backgroundLayer.getStyleClass().add("main-menu-backgrounds");
-        backgroundLayer.setMouseTransparent(true);
-        for (ImageView view : List.of(shownBackground, fadingBackground)) {
-            view.setPreserveRatio(false);
-            view.setSmooth(true);
-            view.fitWidthProperty().bind(backgroundLayer.widthProperty());
-            view.fitHeightProperty().bind(backgroundLayer.heightProperty());
-        }
-        shownBackground.setOpacity(1);
-        fadingBackground.setOpacity(0);
-        backgroundLayer.widthProperty().addListener((obs, oldV, newV) -> updateViewports());
-        backgroundLayer.heightProperty().addListener((obs, oldV, newV) -> updateViewports());
-        backgroundLayer.setEffect(backgroundEffect);
-
-        tintLayer.setMouseTransparent(true);
-        shownTint.getStyleClass().add("menu-difficulty-tint");
-        fadingTint.getStyleClass().add("menu-difficulty-tint");
-
         instrumentSelector = new ArrowSelector<>("INSTRUMENT",
                 List.of(TransposingInstrument.values()),
                 TransposingInstrument::displayName, 272);
         instrumentSelector.setOnChanged(next -> {
             instrument = next;
-            showBackgroundFor(next);
-            onInstrumentChanged.accept(next);
+            backdrop.setInstrument(next);
+            this.onInstrumentChanged.accept(next);
         });
 
         Difficulty initialLook = initialDifficulty != null
@@ -148,7 +98,7 @@ public final class MainMenuView extends StackPane {
                 List.of(Difficulty.values()), UiChoices::difficultyLabel, 272);
         difficultySelector.setValue(initialLook);
         difficultySelector.setOnChanged(difficulty -> {
-            applyDifficultyLook(difficulty, true);
+            backdrop.applyDifficulty(difficulty, true);
             this.onDifficultyChanged.accept(difficulty);
         });
 
@@ -159,11 +109,11 @@ public final class MainMenuView extends StackPane {
         VBox content = buildContent();
         StackPane.setAlignment(content, Pos.CENTER_LEFT);
 
-        getChildren().addAll(backgroundLayer, tintLayer, scrim, content);
+        getChildren().addAll(backdrop, scrim, content);
         select(0);
         addEventFilter(KeyEvent.KEY_PRESSED, this::handleKeyPressed);
 
-        applyDifficultyLook(initialLook, false);
+        backdrop.applyDifficulty(initialLook, false);
         setInstrument(initialInstrument != null
                 ? initialInstrument : TransposingInstrument.DEFAULT);
     }
@@ -229,18 +179,15 @@ public final class MainMenuView extends StackPane {
     }
 
     // ----------------------------------------------------------------------
-    // Instrument selection
+    // Instrument / difficulty selection
     // ----------------------------------------------------------------------
 
-    /**
-     * Show an instrument and fade its room background in. This is the
-     * programmatic entry point (no settings callback is fired).
-     */
+    /** Show an instrument without firing the settings callback. */
     public void setInstrument(TransposingInstrument newInstrument) {
         if (newInstrument == null || newInstrument == instrument) return;
         instrument = newInstrument;
         instrumentSelector.setValue(newInstrument);
-        showBackgroundFor(newInstrument);
+        backdrop.setInstrument(newInstrument);
     }
 
     public TransposingInstrument getInstrument() {
@@ -251,7 +198,7 @@ public final class MainMenuView extends StackPane {
     public void setDifficulty(Difficulty newDifficulty) {
         if (newDifficulty == null || newDifficulty == difficultySelector.getValue()) return;
         difficultySelector.setValue(newDifficulty);
-        applyDifficultyLook(newDifficulty, true);
+        backdrop.applyDifficulty(newDifficulty, true);
     }
 
     public Difficulty getDifficulty() {
@@ -259,191 +206,27 @@ public final class MainMenuView extends StackPane {
     }
 
     // ----------------------------------------------------------------------
-    // Difficulty look (overlay tint + ColorAdjust grade)
+    // Shared backdrop helpers (kept here for the main-menu tests/callers)
     // ----------------------------------------------------------------------
 
-    /** CSS class that carries the gradient tint for a difficulty. */
     static String tintStyleClass(Difficulty difficulty) {
-        if (difficulty == null) return "tint-medium";
-        return switch (difficulty) {
-            case EASY -> "tint-easy";
-            case MEDIUM -> "tint-medium";
-            case HARD -> "tint-hard";
-        };
+        return PracticeRoomBackdrop.tintStyleClass(difficulty);
     }
 
-    /** Effect values for a difficulty; Medium stays completely ungraded. */
     static DifficultyGrade gradeFor(Difficulty difficulty) {
-        if (difficulty == null) return new DifficultyGrade(0, 0, 0);
-        return switch (difficulty) {
-            case EASY -> new DifficultyGrade(0.07, 0.04, 0.0);
-            case MEDIUM -> new DifficultyGrade(0, 0, 0);
-            case HARD -> new DifficultyGrade(-0.12, -0.12, 0.06);
-        };
-    }
-
-    private static void setTintStyle(Region region, Difficulty difficulty) {
-        region.getStyleClass().removeAll(TINT_STYLE_CLASSES);
-        region.getStyleClass().add(tintStyleClass(difficulty));
-    }
-
-    private void applyDifficultyLook(Difficulty difficulty, boolean animate) {
-        Difficulty safe = difficulty == null ? Difficulty.EASY : difficulty;
-        DifficultyGrade grade = gradeFor(safe);
-
-        if (tintTimeline != null) {
-            tintTimeline.stop();
-            tintTimeline = null;
-            if (tintFadingDifficulty != null) {
-                // Snap the interrupted crossfade to its target before starting over.
-                setTintStyle(shownTint, tintFadingDifficulty);
-                shownTint.setOpacity(1);
-                fadingTint.setOpacity(0);
-                tintFadingDifficulty = null;
-            }
-        }
-
-        if (!animate) {
-            backgroundEffect.setBrightness(grade.brightness());
-            backgroundEffect.setSaturation(grade.saturation());
-            backgroundEffect.setContrast(grade.contrast());
-            setTintStyle(shownTint, safe);
-            shownTint.setOpacity(1);
-            fadingTint.setOpacity(0);
-            return;
-        }
-
-        setTintStyle(fadingTint, safe);
-        tintFadingDifficulty = safe;
-        fadingTint.setOpacity(0);
-        fadingTint.toFront();
-
-        Timeline timeline = new Timeline(new KeyFrame(CROSSFADE,
-                new KeyValue(backgroundEffect.brightnessProperty(), grade.brightness()),
-                new KeyValue(backgroundEffect.saturationProperty(), grade.saturation()),
-                new KeyValue(backgroundEffect.contrastProperty(), grade.contrast()),
-                new KeyValue(shownTint.opacityProperty(), 0.0),
-                new KeyValue(fadingTint.opacityProperty(), 1.0)));
-        timeline.setOnFinished(e -> {
-            if (tintTimeline == timeline) tintTimeline = null;
-            Difficulty applied = tintFadingDifficulty == null ? safe : tintFadingDifficulty;
-            tintFadingDifficulty = null;
-            setTintStyle(shownTint, applied);
-            shownTint.setOpacity(1);
-            fadingTint.setOpacity(0);
-        });
-        tintTimeline = timeline;
-        timeline.play();
-    }
-
-    private void cycleInstrument(int delta) {
-        if (delta < 0) instrumentSelector.previous();
-        else instrumentSelector.next();
+        PracticeRoomBackdrop.DifficultyGrade grade = PracticeRoomBackdrop.gradeFor(difficulty);
+        return new DifficultyGrade(grade.brightness(), grade.saturation(), grade.contrast());
     }
 
     /** Classpath resource of the room artwork matching an instrument. */
     static String backgroundResource(TransposingInstrument inst) {
-        if (inst == null) return FALLBACK_BACKGROUND;
-        return switch (inst) {
-            case BARITONE_SAX -> BACKGROUND_DIR + "instr-baritone-sax.jpg";
-            case ALTO_SAX -> BACKGROUND_DIR + "instr-alto-sax.jpg";
-            case TENOR_SAX -> BACKGROUND_DIR + "instr-tenor-sax.jpg";
-            case SOPRANO_SAX -> BACKGROUND_DIR + "instr-soprano-sax.jpg";
-            case CLARINET -> BACKGROUND_DIR + "instr-clarinet.jpg";
-            case TRUMPET -> BACKGROUND_DIR + "instr-trumpet.jpg";
-            case HORN -> BACKGROUND_DIR + "instr-french-horn.jpg";
-            case CONCERT -> FALLBACK_BACKGROUND;
-        };
+        return PracticeRoomBackdrop.backgroundResource(inst);
     }
 
-    private Image imageFor(TransposingInstrument inst) {
-        Image cached = imageCache.get(inst);
-        if (cached != null) return cached;
-        URL url = MainMenuView.class.getResource(backgroundResource(inst));
-        if (url == null) {
-            url = MainMenuView.class.getResource(FALLBACK_BACKGROUND);
-        }
-        if (url == null) return null;
-        Image image = new Image(url.toExternalForm(), false);
-        if (image.isError() || image.getWidth() <= 0 || image.getHeight() <= 0) {
-            return null;
-        }
-        imageCache.put(inst, image);
-        return image;
-    }
-
-    private void showBackgroundFor(TransposingInstrument inst) {
-        Image image = imageFor(inst);
-        if (image == null) return;
-
-        if (shownBackground.getImage() == null && fadingBackground.getOpacity() <= 0) {
-            // First paint: no fade needed.
-            shownBackground.setImage(image);
-            updateViewport(shownBackground);
-            return;
-        }
-
-        // Finish any in-flight crossfade first so rapid cycling never jumps back.
-        if (fade != null) {
-            fade.stop();
-            Image previous = fadingBackground.getImage();
-            if (previous != null) {
-                shownBackground.setImage(previous);
-                updateViewport(shownBackground);
-            }
-            fade = null;
-        }
-
-        fadingBackground.setImage(image);
-        updateViewport(fadingBackground);
-        fadingBackground.setOpacity(0);
-        fadingBackground.toFront();
-
-        FadeTransition transition = new FadeTransition(CROSSFADE, fadingBackground);
-        transition.setFromValue(0);
-        transition.setToValue(1);
-        transition.setInterpolator(Interpolator.EASE_BOTH);
-        transition.setOnFinished(e -> {
-            shownBackground.setImage(image);
-            updateViewport(shownBackground);
-            shownBackground.setOpacity(1);
-            fadingBackground.setOpacity(0);
-            fadingBackground.setImage(null);
-            fade = null;
-        });
-        fade = transition;
-        transition.play();
-    }
-
-    /**
-     * Cover-fit viewport that keeps the right-hand side of the artwork (where
-     * the instrument stands) visible when the window is narrower than 3:2.
-     */
     static Rectangle2D coverViewport(double imageWidth, double imageHeight,
                                      double viewWidth, double viewHeight) {
-        if (imageWidth <= 0 || imageHeight <= 0 || viewWidth <= 0 || viewHeight <= 0) {
-            return null;
-        }
-        double scale = Math.max(viewWidth / imageWidth, viewHeight / imageHeight);
-        double vw = Math.min(imageWidth, viewWidth / scale);
-        double vh = Math.min(imageHeight, viewHeight / scale);
-        double x = imageWidth - vw;            // anchor right
-        double y = (imageHeight - vh) / 2.0;   // center vertically
-        return new Rectangle2D(x, y, vw, vh);
-    }
-
-    private void updateViewports() {
-        updateViewport(shownBackground);
-        updateViewport(fadingBackground);
-    }
-
-    private void updateViewport(ImageView view) {
-        Image image = view.getImage();
-        if (image == null) return;
-        Rectangle2D viewport = coverViewport(
-                image.getWidth(), image.getHeight(),
-                backgroundLayer.getWidth(), backgroundLayer.getHeight());
-        view.setViewport(viewport);
+        return PracticeRoomBackdrop.coverViewport(
+                imageWidth, imageHeight, viewWidth, viewHeight);
     }
 
     // ----------------------------------------------------------------------
@@ -485,12 +268,12 @@ public final class MainMenuView extends StackPane {
                 event.consume();
             }
             case LEFT, RIGHT -> {
-                // When either selector has Tab focus it handles Left/Right itself.
                 if (event.getTarget() == instrumentSelector || event.getTarget() == difficultySelector
                         || instrumentSelector.isFocused() || difficultySelector.isFocused()) {
                     return;
                 }
-                cycleInstrument(code == KeyCode.LEFT ? -1 : 1);
+                if (code == KeyCode.LEFT) instrumentSelector.previous();
+                else instrumentSelector.next();
                 event.consume();
             }
             case ENTER, SPACE -> {

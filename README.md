@@ -4,6 +4,7 @@
 A JavaFX desktop application that helps learn baritone saxophone using MusicXML sheet music. Features include:
 
 - **MusicXML Support**: Loads .mxl and .xml files with sheet music rendering
+- **Generated exercise library**: 15 built-in scale, chromatic, arpeggio and octave-jump levels generated from code, grouped into exercise types with numbered level tiles, staff previews and best-progress bars
 - **Real-time Pitch Detection**: Uses microphone input with TarsosDSP for saxophone detection
 - **Pitch filtering**: Ignores pitches outside the selected instrument's usual playable range and transients that do not
   hold a stable pitch for 50 ms
@@ -36,13 +37,25 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
    warm gold for Easy, neutral for Medium, cool and dimmer for Hard — using a
    tint gradient and color-adjust effect.
    Menu entries (use Up/Down and Enter, or the mouse): **Select exercise**
-   (opens the session/exercise setup screen below), **Load custom** (pick a
-   MusicXML file and open it in the setup screen), **Settings** (opens the
-   shared settings panel over the menu), **Tuner**, and **Exit**.
-2. **Select exercise** opens the **Session setup** screen. Configure everything
-   up front:
-   - **Score**: choose a MusicXML file or pick one from the recent list (a preview
-     shows title, notes, bars and score tempo)
+   (opens the exercise library below), **Load custom** (pick a MusicXML file
+   and open it in the setup screen), **Settings** (opens the shared settings
+   panel over the menu), **Tuner**, and **Exit**.
+2. **Select exercise** opens the **Exercise library** in the same room style as
+   the main menu. Switch the **Exercise type** (`Chromatic`, `Scales`,
+   `Arpeggios`, `Octave jumps`) with the selector or Tab + Left/Right, then
+   pick a numbered level tile with the arrows/mouse and Enter. Each tile shows
+   a miniature staff sketch of the level and a green bar for the furthest
+   progress reached in that level; the selected tile's preview lists title,
+   written range, tempo, bars, notes and best progress. Levels are generated
+   from code on demand (see `exercises/README.md`). Selecting a level generates
+   it with the current instrument's transposition and goes straight to the
+   **play screen**; the saved mode decides whether it starts a guided run,
+   arms first-note start or opens free practice (tuner-only falls back to
+   guided). Press `Esc` or `[ ‹ Main menu ]` to return.
+3. **Session setup** (opened by **Load custom**, or `[ Setup ]` from the play
+   screen) configures everything up front:
+   - **Score**: the selected generated exercise, a custom MusicXML file, or a
+     recent custom file (a preview shows title, notes, bars and score tempo)
    - **Session mode**: Guided practice (count-in + play-through + scoring), Start
      on first note (scored run that begins with your first note; no count-in),
      Free practice (mic + click, no scoring) or Tuner only
@@ -53,17 +66,19 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
      adjustable pitch/timing windows
    - **Audio & hardware / Appearance**: input device, A4 reference pitch, theme,
      zoom, feedback colours, "remember these settings"
-2. Press `[ ▶ Start session ]`; `[ Open tuner ]` works without a score.
-   Settings are saved under `~/.learn2playmusic/settings.properties` and restored
-   on the next launch. `[ Reset to defaults ]` clears them.
-3. During the session the existing `[ Settings ]` panel still works — it is bound
+4. Press `[ ▶ Start session ]`; `[ Open tuner ]` works without a score.
+   Settings and exercise best-progress are saved under
+   `~/.learn2playmusic/settings.properties` and restored on the next launch.
+   `[ Reset to defaults ]` clears them.
+5. During the session the existing `[ Settings ]` panel still works — it is bound
    to the same settings and changes are saved too. `[ Setup ]` in the header
-   returns to the setup screen, and `[ ‹ Main menu ]` on the setup screen returns
-   to the main menu. The tuner's return button goes back to the screen it was
-   opened from.
-4. The mic icon in the bottom-right HUD is clickable: grey with a red slash when
+   returns to the setup screen. On setup, `[ ‹ Exercises ]` returns to the
+   library when a generated exercise is selected, otherwise `[ ‹ Main menu ]`
+   returns to the main menu. The tuner's return button goes back to the screen
+   it was opened from.
+6. The mic icon in the bottom-right HUD is clickable: grey with a red slash when
    off, green when on (tooltip / accessible text reflect the state)
-5. Use `▶ Play Through` and `[ ■ Stop ]` in the bottom bar to run another exercise.
+7. Use `▶ Play Through` and `[ ■ Stop ]` in the bottom bar to run another exercise.
    In first-note mode the button reads `[ ● Arm first-note run ]`: press it, then
    play the first note of the piece — the click, cursor and scoring begin together
    on that onset, with no count-in. Low-confidence noise does not trigger the run,
@@ -74,8 +89,8 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
    meter are shown in the bottom HUD. A record button next to the tuning-fork
    icon in the footer toggles recording manually and shows a red dot while
    recording, grey when idle.
- 6. Tick **Record each play-through (MP3)** on the setup screen (or **Record
-    takes** in the `[ Settings ]` panel) to save your playing. The first run asks
+8. Tick **Record each play-through (MP3)** on the setup screen (or **Record
+   takes** in the `[ Settings ]` panel) to save your playing. The first run asks
     which folder to save into (the last folder is offered again next time;
     cancelling uses `~/Learn2PlayMusic/recordings`). Each `Play Through` run
     becomes one `<score-title>-N-score-P.mp3` file (P = the run's score points) — `1`, `2`, `3`, … continue across
@@ -255,8 +270,9 @@ mvn -q exec:java -pl desktop -Dexec.mainClass=com.learn2playmusic.desktop.Main -
 mvn -q exec:java -pl desktop -Dexec.mainClass=com.learn2playmusic.desktop.Main -Dexec.args="<file>" -Ddemo.screenshot=true
 ```
 Add `-Ddemo.settings=true` to also open the settings panel, `-Ddemo.notes=true`
-to paint sample green/gray/red note feedback, or `-Ddemo.tuner=true` to capture
-the tuner screen (with sample values).
+to paint sample green/gray/red note feedback, `-Ddemo.exercises=true` to capture
+the exercise library, or `-Ddemo.tuner=true` to capture the tuner screen (with
+sample values).
 
 ## Current Status
 ✅ MusicXML loading and rendering

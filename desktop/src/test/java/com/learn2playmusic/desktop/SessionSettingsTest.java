@@ -168,8 +168,63 @@ class SessionSettingsTest {
         assertEquals(defaults.getMicGainDb(), s.getMicGainDb());
         assertEquals(TransposingInstrument.BARITONE_SAX, s.getTunerInstrument());
         assertNull(s.getScorePath());
+        assertNull(s.getExerciseId());
+        assertEquals(0, s.getExerciseProgressPercent("scales/c-major"));
         assertTrue(s.getRecentScores().isEmpty());
         assertFalse(s.hasCliOverride(SessionSettings.KEY_DIFFICULTY));
+    }
+
+    @Test
+    void generatedExerciseSelectionSurvivesSaveAndIsClearedByCustomScores() throws IOException {
+        Path file = tempDir.resolve("settings.properties");
+        SessionSettings s = SessionSettings.defaults();
+        s.selectExercise("scales/c-major", "/tmp/cache/scales/c-major.xml");
+        s.save(file);
+
+        SessionSettings loaded = SessionSettings.load(file);
+        assertEquals("scales/c-major", loaded.getExerciseId());
+        assertEquals("/tmp/cache/scales/c-major.xml", loaded.getScorePath());
+        assertTrue(loaded.getRecentScores().isEmpty(), "generated exercises are not recents");
+
+        loaded.rememberScore("/tmp/custom.mxl");
+        assertNull(loaded.getExerciseId());
+        assertEquals("/tmp/custom.mxl", loaded.getScorePath());
+        assertEquals(1, loaded.getRecentScores().size());
+
+        loaded.selectExercise("arpeggios/c-major", "/tmp/cache/arpeggios/c-major.xml");
+        loaded.chooseScorePath("/tmp/recent.mxl");
+        assertNull(loaded.getExerciseId());
+        assertEquals("/tmp/recent.mxl", loaded.getScorePath());
+    }
+
+    @Test
+    void exerciseProgressStoresOnlyImprovementsAndClampsToPercent() throws IOException {
+        Path file = tempDir.resolve("settings.properties");
+        SessionSettings s = SessionSettings.defaults();
+        assertTrue(s.recordExerciseProgress("scales/c-major", 0.40));
+        assertEquals(40, s.getExerciseProgressPercent("scales/c-major"));
+        assertEquals(0.40, s.getExerciseProgress("scales/c-major"), 0.001);
+        assertFalse(s.recordExerciseProgress("scales/c-major", 0.20), "progress never goes backwards");
+        assertEquals(40, s.getExerciseProgressPercent("scales/c-major"));
+        assertTrue(s.recordExerciseProgress("scales/c-major", 1.5), "clamped to 100%");
+        assertEquals(100, s.getExerciseProgressPercent("scales/c-major"));
+        assertFalse(s.recordExerciseProgress("scales/c-major", 0.9));
+
+        s.save(file);
+        SessionSettings loaded = SessionSettings.load(file);
+        assertEquals(100, loaded.getExerciseProgressPercent("scales/c-major"));
+        assertEquals(0, loaded.getExerciseProgressPercent("scales/g-major"));
+    }
+
+    @Test
+    void malformedProgressEntriesAreIgnoredIndividually() {
+        SessionSettings s = SessionSettings.defaults();
+        s.applyValue(SessionSettings.KEY_EXERCISE_PROGRESS,
+                "scales/c-major=60|bad|scales/g-major=abc|arpeggios/c-major=150|octave-jumps/c=25");
+        assertEquals(60, s.getExerciseProgressPercent("scales/c-major"));
+        assertEquals(0, s.getExerciseProgressPercent("scales/g-major"));
+        assertEquals(0, s.getExerciseProgressPercent("arpeggios/c-major"));
+        assertEquals(25, s.getExerciseProgressPercent("octave-jumps/c"));
     }
 
     @Test

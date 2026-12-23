@@ -1,49 +1,54 @@
-# Basic Playing Exercises
+# Exercise Library
 
-A set of 15 MusicXML exercises for baritone saxophone, ready to load in Learn2Play Music
-via **[ Load Score ]** or the CLI. Each file is a compressed MusicXML (`.mxl`) with one
-monophonic part in treble clef, 4/4 time, and the baritone-saxophone transposition
-(written C4 sounds E♭2). All exercises stay in the comfortable written range **C4–C6**
-(no low A or altissimo).
+The 15 starter exercises are no longer checked in as MusicXML files. They are
+defined in code and generated on demand in the app's **Select exercise** library:
 
-| # | File | Exercise | Written range | Tempo | Measures | Notes |
-|---|------|----------|---------------|-------|----------|-------|
-| 1 | `01-chromatic-scale-one-octave.mxl` | Chromatic Scale (One Octave) | C4–C5 | ♩ = 72 | 7 | 25 |
-| 2 | `02-chromatic-scale-two-octaves.mxl` | Chromatic Scale (Two Octaves) | C4–C6 | ♩ = 72 | 13 | 49 |
-| 3 | `03-c-major-scale.mxl` | C Major Scale | C4–C5 | ♩ = 72 | 4 | 15 |
-| 4 | `04-g-major-scale.mxl` | G Major Scale | G4–G5 | ♩ = 72 | 4 | 15 |
-| 5 | `05-d-major-scale.mxl` | D Major Scale | D4–D5 | ♩ = 72 | 4 | 15 |
-| 6 | `06-f-major-scale.mxl` | F Major Scale | F4–F5 | ♩ = 72 | 4 | 15 |
-| 7 | `07-bb-major-scale.mxl` | B♭ Major Scale | B♭4–B♭5 | ♩ = 72 | 4 | 15 |
-| 8 | `08-a-natural-minor-scale.mxl` | A Natural Minor Scale | A4–A5 | ♩ = 72 | 4 | 15 |
-| 9 | `09-d-natural-minor-scale.mxl` | D Natural Minor Scale | D4–D5 | ♩ = 72 | 4 | 15 |
-| 10 | `10-c-major-scale-two-octaves.mxl` | C Major Scale (Two Octaves) | C4–C6 | ♩ = 72 | 8 | 29 |
-| 11 | `11-c-major-arpeggio.mxl` | C Major Arpeggio | C4–C6 | ♩ = 72 | 4 | 13 |
-| 12 | `12-a-minor-arpeggio.mxl` | A Minor Arpeggio | A4–A5 | ♩ = 72 | 4 | 13 |
-| 13 | `13-octave-jumps-c.mxl` | Octave Jumps - C | C4–C5 | ♩ = 60 | 4 | 15 |
-| 14 | `14-octave-jumps-c-scale.mxl` | Octave Jumps - C Scale | C4–C6 | ♩ = 60 | 8 | 32 |
-| 15 | `15-octave-jumps-chromatic.mxl` | Octave Jumps - Chromatic | C4–C6 | ♩ = 60 | 13 | 50 |
+- `core/src/main/java/com/learn2playmusic/core/exercise/ExerciseCatalog.java` — the types and level order
+- `ExercisePatterns.java` — reusable scale, chromatic, arpeggio and octave-jump builders
+- `ExerciseMusicXml.java` — writes valid MusicXML 4.0 for the existing parser/engraver
 
-## What's in them
+When a level is selected, the app writes its MusicXML to
+`~/.learn2playmusic/exercises/<type>/<level>.xml` (for example
+`~/.learn2playmusic/exercises/scales/c-major.xml`) with the current
+instrument's transposition. Generated scores are not added to the recent-scores
+list.
 
-- **Chromatic scales** — start on C, go up by semitones and back down. Ascending notes
-  are spelled with sharps, descending notes with flats.
-- **Scales** — ascend one octave in quarter notes, descend, and hold the final tonic as
-  a half note. The two-octave C major scale also holds the top C as a half note.
-- **Arpeggios** — C major spans two octaves and ends on a whole-note low C; A minor moves
-  through A–C–E across an octave and ends on a whole-note A.
-- **Octave jumps** — steady low/high alternation on C, octave pairs through the C major
-  scale (up and down), and chromatic octave pairs (up with sharps, down with flats).
+## Levels
 
-"Notes" counts note events as the scorer sees them (a held half/whole note counts as one
-note), so it is also the note count used for the length-aware score cap.
+| Type | Level | Exercise | Written range | Tempo | Measures | Notes |
+|---|-------|----------|---------------|-------|----------|-------|
+| Chromatic | 1 | Chromatic Scale (One Octave) | C4–C5 | ♩ = 72 | 7 | 25 |
+| Chromatic | 2 | Chromatic Scale (Two Octaves) | C4–C6 | ♩ = 72 | 13 | 49 |
+| Scales | 1 | C Major Scale | C4–C5 | ♩ = 72 | 4 | 15 |
+| Scales | 2 | G Major Scale | G4–G5 | ♩ = 72 | 4 | 15 |
+| Scales | 3 | D Major Scale | D4–D5 | ♩ = 72 | 4 | 15 |
+| Scales | 4 | F Major Scale | F4–F5 | ♩ = 72 | 4 | 15 |
+| Scales | 5 | B♭ Major Scale | B♭4–B♭5 | ♩ = 72 | 4 | 15 |
+| Scales | 6 | A Natural Minor Scale | A4–A5 | ♩ = 72 | 4 | 15 |
+| Scales | 7 | D Natural Minor Scale | D4–D5 | ♩ = 72 | 4 | 15 |
+| Scales | 8 | C Major Scale (Two Octaves) | C4–C6 | ♩ = 72 | 8 | 29 |
+| Arpeggios | 1 | C Major Arpeggio | C4–C6 | ♩ = 72 | 4 | 13 |
+| Arpeggios | 2 | A Minor Arpeggio | A4–A5 | ♩ = 72 | 4 | 13 |
+| Octave jumps | 1 | Octave Jumps - C | C4–C5 | ♩ = 60 | 4 | 15 |
+| Octave jumps | 2 | Octave Jumps - C Scale | C4–C6 | ♩ = 60 | 8 | 32 |
+| Octave jumps | 3 | Octave Jumps - Chromatic | C4–C6 | ♩ = 60 | 13 | 50 |
 
-## Loading
+All levels are written in treble clef, 4/4, in the written range C4–C6 for the
+selected instrument. Ranges above are written pitches; the app applies the
+selected instrument's transposition when generating the XML.
 
-From the app, press **[ Load Score ]** and pick any file in this folder. From the CLI:
+## Progress bars
 
-```bash
-mvn -q exec:java -pl desktop \
-  -Dexec.mainClass=com.learn2playmusic.desktop.Main \
-  -Dexec.args="../exercises/03-c-major-scale.mxl --mode guided --difficulty easy"
-```
+Each tile keeps the furthest point reached in a play-through as a percentage of
+the exercise's notes (judged notes, right or wrong). The best value is saved in
+`~/.learn2playmusic/settings.properties` under `exercise-progress` and never
+moves backwards. Pressing Stop midway keeps partial progress; playing the last
+note fills the bar to 100%.
+
+## Adding levels
+
+Add or extend a family in `ExerciseCatalog` using a builder from
+`ExercisePatterns`, or compose an `Exercise` directly from complete four-beat
+bars. The library UI reads the families and levels automatically and the
+generated MusicXML continues to be validated by the parser tests. No `.mxl` file
+needs to be committed.
