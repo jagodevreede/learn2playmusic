@@ -30,7 +30,11 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
    cycles through the supported instruments with `‹` / `›`, the Left/Right
    arrow keys, or `←`/`→`; switching fades the new room in. The selection is the
    same setting the tuner uses for written pitch and playable-range filtering,
-   and is remembered between launches.
+   and is remembered between launches. A matching **Difficulty** row cycles Easy / Medium / Hard
+   (Tab moves focus between the two selector rows) and stays in sync with the
+   setup screen and settings panel. Difficulty also grades the room lighting —
+   warm gold for Easy, neutral for Medium, cool and dimmer for Hard — using a
+   tint gradient and color-adjust effect.
    Menu entries (use Up/Down and Enter, or the mouse): **Select exercise**
    (opens the session/exercise setup screen below), **Load custom** (pick a
    MusicXML file and open it in the setup screen), **Settings** (opens the

@@ -213,8 +213,8 @@ public class Main extends Application {
         startupView = new StartupView(settings, fileChooser,
                 this::saveSettings, this::startSession,
                 this::openTunerFromSetup, this::resetSettings, this::showMainMenu);
-        mainMenuView = new MainMenuView(settings.getTunerInstrument(),
-                this::onTunerInstrumentChanged,
+        mainMenuView = new MainMenuView(settings.getTunerInstrument(), settings.getDifficulty(),
+                this::onTunerInstrumentChanged, this::onMenuDifficultyChanged,
                 this::openExerciseSetup, this::loadCustomFromMenu,
                 this::openMenuSettings, this::openTunerFromMenu, this::exitApp);
 
@@ -897,6 +897,7 @@ public class Main extends Application {
 
         if (menu) {
             mainMenuView.setInstrument(settings.getTunerInstrument());
+            mainMenuView.setDifficulty(settings.getDifficulty());
             mainMenuView.setStatus(takeSaved);
             mainMenuView.requestMenuFocus();
             return;
@@ -999,6 +1000,15 @@ public class Main extends Application {
         saveSettings();
     }
 
+    /** Persist a main-menu difficulty change (also clears any CLI override). */
+    private void onMenuDifficultyChanged(Difficulty difficulty) {
+        settings.applyValue(SessionSettings.KEY_DIFFICULTY, difficulty.name());
+        settings.clearCliOverride(SessionSettings.KEY_DIFFICULTY);
+        if (difficultyBox != null) difficultyBox.setValue(difficulty);
+        if (pitchListener != null) pitchListener.setDifficulty(difficulty);
+        saveSettings();
+    }
+
     /** Persist settings unless disabled for this launch or by the user. */
     private void saveSettings() {
         if (cli != null && cli.noSave) return;
@@ -1089,7 +1099,10 @@ public class Main extends Application {
         if (tunerView != null) tunerView.refreshSystemVolume();
         if (tunerView != null) tunerView.setInstrument(settings.getTunerInstrument());
         if (tunerView != null) tunerView.setReferencePitchHz(settings.getReferencePitchHz());
-        if (mainMenuView != null) mainMenuView.setInstrument(settings.getTunerInstrument());
+        if (mainMenuView != null) {
+            mainMenuView.setInstrument(settings.getTunerInstrument());
+            mainMenuView.setDifficulty(settings.getDifficulty());
+        }
         startupView.setStatus("Settings reset to defaults");
     }
 

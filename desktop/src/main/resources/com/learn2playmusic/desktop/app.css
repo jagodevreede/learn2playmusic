@@ -531,7 +531,7 @@
     -fx-font-size: 14px;
 }
 
-.menu-instrument {
+.arrow-selector {
     -fx-background-color: rgba(18, 14, 10, 0.58);
     -fx-background-radius: 12;
     -fx-border-color: rgba(255, 236, 196, 0.18);
@@ -540,20 +540,24 @@
     -fx-padding: 7 8;
 }
 
-.menu-instrument-label {
+.arrow-selector:focused {
+    -fx-border-color: rgba(255, 236, 196, 0.45);
+}
+
+.arrow-selector-caption {
     -fx-text-fill: #d7b878;
     -fx-font-family: "Menlo", "Courier New", monospace;
     -fx-font-size: 10px;
     -fx-font-weight: bold;
 }
 
-.menu-instrument-name {
+.arrow-selector-value {
     -fx-text-fill: #fff4df;
     -fx-font-size: 20px;
     -fx-font-weight: bold;
 }
 
-.menu-instrument-arrow {
+.arrow-selector-arrow {
     -fx-background-color: transparent;
     -fx-background-radius: 8;
     -fx-text-fill: #f2d8a2;
@@ -562,7 +566,7 @@
     -fx-cursor: hand;
 }
 
-.menu-instrument-arrow:hover {
+.arrow-selector-arrow:hover {
     -fx-background-color: rgba(255, 236, 196, 0.14);
     -fx-text-fill: #ffffff;
 }
@@ -605,4 +609,27 @@
     -fx-text-fill: #a9e6c4;
     -fx-font-family: "Menlo", "Courier New", monospace;
     -fx-font-size: 12px;
+}
+
+/* Difficulty color grades layered over the room artwork. */
+.menu-difficulty-tint {
+    -fx-background-color: transparent;
+}
+
+.menu-difficulty-tint.tint-easy {
+    -fx-background-color: linear-gradient(to right,
+        rgba(255, 198, 108, 0.04) 0%,
+        rgba(255, 204, 118, 0.10) 45%,
+        rgba(255, 220, 150, 0.14) 100%);
+}
+
+.menu-difficulty-tint.tint-medium {
+    -fx-background-color: transparent;
+}
+
+.menu-difficulty-tint.tint-hard {
+    -fx-background-color: linear-gradient(to right,
+        rgba(8, 14, 28, 0.24) 0%,
+        rgba(16, 30, 56, 0.24) 45%,
+        rgba(28, 54, 96, 0.30) 100%);
 }

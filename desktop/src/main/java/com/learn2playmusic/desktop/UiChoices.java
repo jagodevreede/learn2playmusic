@@ -29,13 +29,17 @@ final class UiChoices {
         };
     }
 
+    static String difficultyLabel(Difficulty difficulty) {
+        if (difficulty == null) return "";
+        String name = difficulty.name().toLowerCase(Locale.ROOT);
+        return Character.toUpperCase(name.charAt(0)) + name.substring(1);
+    }
+
     static StringConverter<Difficulty> difficultyConverter() {
         return new StringConverter<>() {
             @Override
             public String toString(Difficulty difficulty) {
-                if (difficulty == null) return "";
-                String name = difficulty.name().toLowerCase(Locale.ROOT);
-                return Character.toUpperCase(name.charAt(0)) + name.substring(1);
+                return difficultyLabel(difficulty);
             }
 
             @Override

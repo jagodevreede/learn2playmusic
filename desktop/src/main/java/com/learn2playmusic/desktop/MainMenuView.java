@@ -1,18 +1,22 @@
 package com.learn2playmusic.desktop;
 
+import com.learn2playmusic.core.scoring.Difficulty;
+
 import javafx.animation.FadeTransition;
 import javafx.animation.Interpolator;
+import javafx.animation.KeyFrame;
+import javafx.animation.KeyValue;
+import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.control.Tooltip;
+import javafx.scene.effect.ColorAdjust;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
-import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
@@ -34,10 +38,15 @@ import java.util.function.Consumer;
  * instrument chosen in the selector row. Switching instruments fades the new
  * room in over the old one and persists the choice through the shared
  * {@link TransposingInstrument} setting (also used by the tuner's written-pitch
- * display and playable-range filter).
+ * display and playable-range filter). Difficulty adds a subtle color grade
+ * (warm golden for Easy, neutral for Medium, cool and moody for Hard) by
+ * animating a gradient overlay and a {@link ColorAdjust} effect rather than
+ * swapping in separate artwork.
  *
- * <p>Keyboard: Up/Down selects a menu entry, Left/Right switches instrument,
- * Enter/Space activates the selected entry. Mouse hover selects entries too.
+ * <p>Keyboard: Up/Down selects a menu entry, Left/Right switches the
+ * instrument (or whichever selector has Tab focus), Tab moves between the
+ * instrument and difficulty rows, and Enter/Space activates the selected
+ * entry. Mouse hover selects entries too.
  */
 public final class MainMenuView extends StackPane {
 
@@ -45,10 +54,16 @@ public final class MainMenuView extends StackPane {
     static final String FALLBACK_BACKGROUND = BACKGROUND_DIR + "base-loft-muse-scaled.jpg";
 
     private static final Duration CROSSFADE = Duration.millis(260);
+    private static final List<String> TINT_STYLE_CLASSES =
+            List.of("tint-easy", "tint-medium", "tint-hard");
 
     private record Item(String label, Runnable action) { }
 
+    /** Brightness/saturation/contrast grade applied to the room image. */
+    record DifficultyGrade(double brightness, double saturation, double contrast) { }
+
     private final Consumer<TransposingInstrument> onInstrumentChanged;
+    private final Consumer<Difficulty> onDifficultyChanged;
     private final List<Item> items = new ArrayList<>();
     private final List<Button> itemButtons = new ArrayList<>();
     private final Map<TransposingInstrument, Image> imageCache =
@@ -57,16 +72,24 @@ public final class MainMenuView extends StackPane {
     private final ImageView shownBackground = new ImageView();
     private final ImageView fadingBackground = new ImageView();
     private final Pane backgroundLayer = new Pane(shownBackground, fadingBackground);
-    private final Label instrumentLabel = new Label();
-    private final Label instrumentCaption = new Label();
+    private final ColorAdjust backgroundEffect = new ColorAdjust();
+    private final Region shownTint = new Region();
+    private final Region fadingTint = new Region();
+    private final StackPane tintLayer = new StackPane(shownTint, fadingTint);
+    private final ArrowSelector<TransposingInstrument> instrumentSelector;
+    private final ArrowSelector<Difficulty> difficultySelector;
     private final Label statusLabel = new Label();
 
     private FadeTransition fade;
+    private Timeline tintTimeline;
+    private Difficulty tintFadingDifficulty;
     private TransposingInstrument instrument;
     private int selectedIndex = 0;
 
     public MainMenuView(TransposingInstrument initialInstrument,
+                        Difficulty initialDifficulty,
                         Consumer<TransposingInstrument> onInstrumentChanged,
+                        Consumer<Difficulty> onDifficultyChanged,
                         Runnable onSelectExercise,
                         Runnable onLoadCustom,
                         Runnable onSettings,
@@ -74,6 +97,8 @@ public final class MainMenuView extends StackPane {
                         Runnable onExit) {
         this.onInstrumentChanged = onInstrumentChanged != null
                 ? onInstrumentChanged : chosen -> { };
+        this.onDifficultyChanged = onDifficultyChanged != null
+                ? onDifficultyChanged : chosen -> { };
 
         getStyleClass().add("main-menu");
         setFocusTraversable(true);
@@ -102,6 +127,30 @@ public final class MainMenuView extends StackPane {
         fadingBackground.setOpacity(0);
         backgroundLayer.widthProperty().addListener((obs, oldV, newV) -> updateViewports());
         backgroundLayer.heightProperty().addListener((obs, oldV, newV) -> updateViewports());
+        backgroundLayer.setEffect(backgroundEffect);
+
+        tintLayer.setMouseTransparent(true);
+        shownTint.getStyleClass().add("menu-difficulty-tint");
+        fadingTint.getStyleClass().add("menu-difficulty-tint");
+
+        instrumentSelector = new ArrowSelector<>("INSTRUMENT",
+                List.of(TransposingInstrument.values()),
+                TransposingInstrument::displayName, 272);
+        instrumentSelector.setOnChanged(next -> {
+            instrument = next;
+            showBackgroundFor(next);
+            onInstrumentChanged.accept(next);
+        });
+
+        Difficulty initialLook = initialDifficulty != null
+                ? initialDifficulty : Difficulty.EASY;
+        difficultySelector = new ArrowSelector<>("DIFFICULTY",
+                List.of(Difficulty.values()), UiChoices::difficultyLabel, 272);
+        difficultySelector.setValue(initialLook);
+        difficultySelector.setOnChanged(difficulty -> {
+            applyDifficultyLook(difficulty, true);
+            this.onDifficultyChanged.accept(difficulty);
+        });
 
         Region scrim = new Region();
         scrim.getStyleClass().add("main-menu-scrim");
@@ -110,10 +159,11 @@ public final class MainMenuView extends StackPane {
         VBox content = buildContent();
         StackPane.setAlignment(content, Pos.CENTER_LEFT);
 
-        getChildren().addAll(backgroundLayer, scrim, content);
+        getChildren().addAll(backgroundLayer, tintLayer, scrim, content);
         select(0);
         addEventFilter(KeyEvent.KEY_PRESSED, this::handleKeyPressed);
 
+        applyDifficultyLook(initialLook, false);
         setInstrument(initialInstrument != null
                 ? initialInstrument : TransposingInstrument.DEFAULT);
     }
@@ -126,21 +176,6 @@ public final class MainMenuView extends StackPane {
         Label kicker = label("PRACTICE STUDIO", "menu-kicker");
         Label title = label("Learn2Play Music", "menu-title");
         Label subtitle = label("Pick an exercise, load a score, or tune up.", "menu-subtitle");
-
-        instrumentCaption.getStyleClass().add("menu-instrument-label");
-        instrumentLabel.getStyleClass().add("menu-instrument-name");
-        VBox instrumentText = new VBox(1, instrumentCaption, instrumentLabel);
-        instrumentText.setAlignment(Pos.CENTER_LEFT);
-        instrumentText.setMinWidth(272);
-        instrumentText.setPrefWidth(272);
-
-        Button prev = arrowButton("\u2039", "Previous instrument (Left arrow)", -1);
-        Button next = arrowButton("\u203A", "Next instrument (Right arrow)", 1);
-
-        HBox instrumentRow = new HBox(8, prev, instrumentText, next);
-        instrumentRow.getStyleClass().add("menu-instrument");
-        instrumentRow.setAlignment(Pos.CENTER_LEFT);
-        instrumentRow.setMaxWidth(Region.USE_PREF_SIZE);
 
         VBox menuItems = new VBox(4);
         menuItems.getStyleClass().add("menu-items");
@@ -163,7 +198,7 @@ public final class MainMenuView extends StackPane {
             menuItems.getChildren().add(button);
         }
 
-        Label hint = label("\u2191 \u2193  Navigate    \u2190 \u2192  Instrument    Enter  Select",
+        Label hint = label("\u2191 \u2193  Navigate    \u2190 \u2192  Adjust    Tab  Switch field    Enter  Select",
                 "menu-hint");
 
         statusLabel.getStyleClass().add("menu-status");
@@ -171,8 +206,8 @@ public final class MainMenuView extends StackPane {
         statusLabel.setManaged(false);
 
         VBox content = new VBox(kicker, title, subtitle,
-                spacer(26), instrumentRow, spacer(18), menuItems, spacer(20), statusLabel,
-                spacer(12), hint);
+                spacer(26), instrumentSelector, spacer(8), difficultySelector,
+                spacer(18), menuItems, spacer(20), statusLabel, spacer(12), hint);
         content.getStyleClass().add("main-menu-content");
         content.setAlignment(Pos.CENTER_LEFT);
         content.setMaxWidth(Region.USE_PREF_SIZE);
@@ -185,18 +220,6 @@ public final class MainMenuView extends StackPane {
         region.setMinHeight(height);
         region.setPrefHeight(height);
         return region;
-    }
-
-    private Button arrowButton(String glyph, String tooltip, int delta) {
-        Button button = new Button(glyph);
-        button.getStyleClass().add("menu-instrument-arrow");
-        button.setFocusTraversable(false);
-        button.setTooltip(new Tooltip(tooltip));
-        button.setOnAction(e -> {
-            cycleInstrument(delta);
-            requestMenuFocus();
-        });
-        return button;
     }
 
     private static Label label(String text, String styleClass) {
@@ -216,7 +239,7 @@ public final class MainMenuView extends StackPane {
     public void setInstrument(TransposingInstrument newInstrument) {
         if (newInstrument == null || newInstrument == instrument) return;
         instrument = newInstrument;
-        updateInstrumentLabel();
+        instrumentSelector.setValue(newInstrument);
         showBackgroundFor(newInstrument);
     }
 
@@ -224,25 +247,98 @@ public final class MainMenuView extends StackPane {
         return instrument;
     }
 
+    /** Programmatically show a difficulty without firing the change callback. */
+    public void setDifficulty(Difficulty newDifficulty) {
+        if (newDifficulty == null || newDifficulty == difficultySelector.getValue()) return;
+        difficultySelector.setValue(newDifficulty);
+        applyDifficultyLook(newDifficulty, true);
+    }
+
+    public Difficulty getDifficulty() {
+        return difficultySelector.getValue();
+    }
+
+    // ----------------------------------------------------------------------
+    // Difficulty look (overlay tint + ColorAdjust grade)
+    // ----------------------------------------------------------------------
+
+    /** CSS class that carries the gradient tint for a difficulty. */
+    static String tintStyleClass(Difficulty difficulty) {
+        if (difficulty == null) return "tint-medium";
+        return switch (difficulty) {
+            case EASY -> "tint-easy";
+            case MEDIUM -> "tint-medium";
+            case HARD -> "tint-hard";
+        };
+    }
+
+    /** Effect values for a difficulty; Medium stays completely ungraded. */
+    static DifficultyGrade gradeFor(Difficulty difficulty) {
+        if (difficulty == null) return new DifficultyGrade(0, 0, 0);
+        return switch (difficulty) {
+            case EASY -> new DifficultyGrade(0.07, 0.04, 0.0);
+            case MEDIUM -> new DifficultyGrade(0, 0, 0);
+            case HARD -> new DifficultyGrade(-0.12, -0.12, 0.06);
+        };
+    }
+
+    private static void setTintStyle(Region region, Difficulty difficulty) {
+        region.getStyleClass().removeAll(TINT_STYLE_CLASSES);
+        region.getStyleClass().add(tintStyleClass(difficulty));
+    }
+
+    private void applyDifficultyLook(Difficulty difficulty, boolean animate) {
+        Difficulty safe = difficulty == null ? Difficulty.EASY : difficulty;
+        DifficultyGrade grade = gradeFor(safe);
+
+        if (tintTimeline != null) {
+            tintTimeline.stop();
+            tintTimeline = null;
+            if (tintFadingDifficulty != null) {
+                // Snap the interrupted crossfade to its target before starting over.
+                setTintStyle(shownTint, tintFadingDifficulty);
+                shownTint.setOpacity(1);
+                fadingTint.setOpacity(0);
+                tintFadingDifficulty = null;
+            }
+        }
+
+        if (!animate) {
+            backgroundEffect.setBrightness(grade.brightness());
+            backgroundEffect.setSaturation(grade.saturation());
+            backgroundEffect.setContrast(grade.contrast());
+            setTintStyle(shownTint, safe);
+            shownTint.setOpacity(1);
+            fadingTint.setOpacity(0);
+            return;
+        }
+
+        setTintStyle(fadingTint, safe);
+        tintFadingDifficulty = safe;
+        fadingTint.setOpacity(0);
+        fadingTint.toFront();
+
+        Timeline timeline = new Timeline(new KeyFrame(CROSSFADE,
+                new KeyValue(backgroundEffect.brightnessProperty(), grade.brightness()),
+                new KeyValue(backgroundEffect.saturationProperty(), grade.saturation()),
+                new KeyValue(backgroundEffect.contrastProperty(), grade.contrast()),
+                new KeyValue(shownTint.opacityProperty(), 0.0),
+                new KeyValue(fadingTint.opacityProperty(), 1.0)));
+        timeline.setOnFinished(e -> {
+            if (tintTimeline == timeline) tintTimeline = null;
+            Difficulty applied = tintFadingDifficulty == null ? safe : tintFadingDifficulty;
+            tintFadingDifficulty = null;
+            setTintStyle(shownTint, applied);
+            shownTint.setOpacity(1);
+            fadingTint.setOpacity(0);
+        });
+        tintTimeline = timeline;
+        timeline.play();
+    }
+
     private void cycleInstrument(int delta) {
-        TransposingInstrument next = nextInstrument(instrument, delta);
-        if (next == instrument) return;
-        setInstrument(next);
-        onInstrumentChanged.accept(next);
-    }
-
-    private void updateInstrumentLabel() {
-        instrumentCaption.setText("INSTRUMENT   "
-                + (instrument.ordinal() + 1) + " / " + TransposingInstrument.values().length);
-        instrumentLabel.setText(instrument.displayName());
-    }
-
-    /** Next/previous instrument in enum order, wrapping around both ends. */
-    static TransposingInstrument nextInstrument(TransposingInstrument current, int delta) {
-        TransposingInstrument[] values = TransposingInstrument.values();
-        int index = current == null ? 0 : current.ordinal();
-        int next = Math.floorMod(index + delta, values.length);
-        return values[next];
+        if (delta < 0) instrumentSelector.previous();
+        else instrumentSelector.next();
     }
 
     /** Classpath resource of the room artwork matching an instrument. */
@@ -388,12 +484,13 @@ public final class MainMenuView extends StackPane {
                 select(selectedIndex + 1);
                 event.consume();
             }
-            case LEFT -> {
-                cycleInstrument(-1);
-                event.consume();
-            }
-            case RIGHT -> {
-                cycleInstrument(1);
+            case LEFT, RIGHT -> {
+                // When either selector has Tab focus it handles Left/Right itself.
+                if (event.getTarget() == instrumentSelector || event.getTarget() == difficultySelector
+                        || instrumentSelector.isFocused() || difficultySelector.isFocused()) {
+                    return;
+                }
+                cycleInstrument(code == KeyCode.LEFT ? -1 : 1);
                 event.consume();
             }
             case ENTER, SPACE -> {

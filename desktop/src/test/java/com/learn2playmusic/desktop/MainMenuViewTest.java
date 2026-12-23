@@ -1,5 +1,6 @@
 package com.learn2playmusic.desktop;
 
+import com.learn2playmusic.core.scoring.Difficulty;
 import javafx.geometry.Rectangle2D;
 import org.junit.jupiter.api.Test;
 
@@ -25,15 +26,29 @@ class MainMenuViewTest {
     }
 
     @Test
-    void instrumentCyclingWrapsInBothDirections() {
-        assertEquals(TransposingInstrument.BARITONE_SAX,
-                MainMenuView.nextInstrument(TransposingInstrument.CONCERT, 1));
-        assertEquals(TransposingInstrument.CONCERT,
-                MainMenuView.nextInstrument(TransposingInstrument.BARITONE_SAX, -1));
-        assertEquals(TransposingInstrument.ALTO_SAX,
-                MainMenuView.nextInstrument(TransposingInstrument.BARITONE_SAX, 1));
-        assertEquals(TransposingInstrument.BARITONE_SAX,
-                MainMenuView.nextInstrument(TransposingInstrument.BARITONE_SAX, 0));
+    void optionSteppingWrapsInBothDirections() {
+        assertEquals(1, ArrowSelector.nextIndex(0, 3, 1));
+        assertEquals(0, ArrowSelector.nextIndex(2, 3, 1));
+        assertEquals(2, ArrowSelector.nextIndex(0, 3, -1));
+        assertEquals(0, ArrowSelector.nextIndex(0, 3, 0));
+    }
+
+    @Test
+    void difficultyLabelsAreCapitalized() {
+        assertEquals("Easy", UiChoices.difficultyLabel(Difficulty.EASY));
+        assertEquals("Medium", UiChoices.difficultyLabel(Difficulty.MEDIUM));
+        assertEquals("Hard", UiChoices.difficultyLabel(Difficulty.HARD));
+    }
+
+    @Test
+    void difficultyGradesAreNeutralForMediumAndSubtleForOthers() {
+        assertEquals(new MainMenuView.DifficultyGrade(0, 0, 0),
+                MainMenuView.gradeFor(Difficulty.MEDIUM));
+        assertTrue(MainMenuView.gradeFor(Difficulty.EASY).brightness() > 0);
+        assertTrue(MainMenuView.gradeFor(Difficulty.HARD).brightness() < 0);
+        assertEquals("tint-easy", MainMenuView.tintStyleClass(Difficulty.EASY));
+        assertEquals("tint-medium", MainMenuView.tintStyleClass(Difficulty.MEDIUM));
+        assertEquals("tint-hard", MainMenuView.tintStyleClass(Difficulty.HARD));
     }
 
     @Test
