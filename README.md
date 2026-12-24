@@ -25,6 +25,50 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
   used by the standalone desktop launch.
 - Launch with `mvn -q exec:java -pl desktop -Dexec.mainClass=com.learn2playmusic.desktop.Main`
 
+### Package a self-contained macOS app
+
+On macOS with JDK 21+ (which includes `jpackage`) and Maven, build a
+double-clickable `.app` and `.dmg` that bundle the Java runtime and JavaFX.
+
+```bash
+./scripts/package-macos.sh
+```
+
+- Outputs: `target/package/Learn2PlayMusic.app` and
+  `target/package/Learn2PlayMusic-1.0.0.dmg`.
+- The build targets the host architecture (an Intel Mac produces an x86_64
+  app; build on Apple Silicon for an arm64 app). Users do not need Java.
+- `APP_VERSION` defaults to `1.0.0` (macOS requires the first bundle-version
+  component to be at least 1); override with `APP_VERSION=1.2.3`.
+  `ARTIFACT_VERSION` changes only the DMG filename (defaults to `APP_VERSION`;
+  pass e.g. `1.2.3-SNAPSHOT` to keep a snapshot suffix while the bundle version
+  stays numeric). Use `SKIP_DMG=1` for an app bundle only, or `SKIP_TESTS=1`
+  to skip tests.
+- The app is self-contained and ad-hoc signed, not Developer ID signed or
+  notarized. When shared through a download, macOS Gatekeeper may require the
+  user to allow it under System Settings → Privacy & Security. On first
+  microphone use macOS asks for microphone permission.
+
+### Latest main build
+
+Every push to `main` (except markdown-only changes) runs the automatically
+triggered **Latest Build** workflow. It builds the Intel macOS app from the
+current `1.0.0-SNAPSHOT` Maven version and JReleaser updates the rolling
+prerelease tagged `latest` with `Learn2PlayMusic-1.0.0-SNAPSHOT.dmg` and its
+SHA-256 checksum. Concurrent runs cancel older ones. Trigger it manually from
+Actions → Latest Build → Run workflow. The bundle version is `1.0.0`; change
+the snapshot version in the POMs (format `x.y.z-SNAPSHOT`, first number at
+least 1) to publish a new snapshot version.
+
+### Publish a GitHub release
+
+Run the manually triggered **Release** workflow from the GitHub Actions tab
+and enter a version such as `1.0.0` (no leading `v`; the first number must be
+at least 1). The workflow builds the Intel macOS DMG and runs JReleaser
+1.27.0, which creates tag `v<version>` and a GitHub release named
+`Learn2Play Music <version>` containing the DMG and its SHA-256 checksum.
+Configuration lives in `jreleaser.yml`.
+
 ## Usage
 1. **Main menu**: choose **Instrument** and **Difficulty** (Easy / Medium /
    Hard) with the arrow keys or the `‹` / `›` selectors; the selections stay in

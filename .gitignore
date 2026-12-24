@@ -26,3 +26,6 @@ target/
 
 # Generated screenshots / test artifacts
 scene.png
+
+# JReleaser local output
+out/

@@ -1,0 +1,53 @@
+environment:
+  properties:
+    artifactsDir: target/package
+
+project:
+  name: learn2playmusic
+  description: Saxophone practice app with MusicXML sheet music, pitch detection and scoring
+  longDescription: >-
+    Learn2Play Music helps saxophone players practise sight-reading and pieces
+    with MusicXML sheet music, real-time pitch detection, a tuner, a metronome
+    and length-aware scoring.
+  authors:
+    - Jago de Vreede
+  license: Apache-2.0
+  snapshot:
+    label: latest
+  links:
+    homepage: https://github.com/jagodevreede/learn2playmusic
+  languages:
+    java:
+      groupId: com.learn2playmusic
+      version: '21'
+  inceptionYear: '2026'
+
+release:
+  github:
+    owner: jagodevreede
+    name: learn2playmusic
+    overwrite: true
+    tagName: 'v{{projectVersion}}'
+    releaseName: 'Learn2Play Music {{projectVersion}}'
+    changelog:
+      formatted: ALWAYS
+      preset: conventional-commits
+      contributors:
+        format: '- {{contributorName}}{{#contributorUsernameAsLink}} ({{.}}){{/contributorUsernameAsLink}}'
+      hide:
+        categories:
+          - 'merge'
+          - 'build'
+          - '-'
+        contributors:
+          - 'GitHub'
+          - 'github-actions[bot]'
+      replacers:
+        - search: '\[chore\] '
+
+distributions:
+  learn2playmusic:
+    type: NATIVE_PACKAGE
+    artifacts:
+      - path: '{{artifactsDir}}/Learn2PlayMusic-{{projectVersion}}.dmg'
+        platform: 'osx-x86_64'
