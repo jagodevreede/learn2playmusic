@@ -75,6 +75,22 @@ Check the result with `ffprobe -v error -show_entries stream=codec_name,sample_r
 - Completion stalls until the final note's release (or a following accepted onset) so the report has its held duration. `MicInput` tracks the last qualified pitched frame and calls `PitchListener.onPitchReleased(timestampNs)` before `onSilence()`; `PitchProcessorListener` closes the active note there and only then fires `onPerformanceComplete()`. `onSilence()` must stay an idempotent fallback for direct tests. The summary's durations are detector-observed (onset to release/next onset), not sample-accurate physical note lengths, and Easy timing is measured but marked unjudged.
 - Scored runs stage audio privately through `TakeRecorder` (temp WAV, no UI/settings/CLI record option). Completion transfers ownership of `TakeRecorder.Take` to the summary; `PerformanceSummaryView` triggers `PerformanceExporter.exportAsync`. Closing the summary deletes the temp WAV once any in-flight export finishes; cancelled/manual-stop runs delete it immediately. Prima Vista snapshots `loadedPrimaVistaXml` when generating the round so Export preserves that exact MusicXML even after later replays regenerate the cached exercise file.
 
+## UI details and navigation
+
+- Overall look: warm game-style "practice studio" — room backdrop with difficulty lighting, translucent dark panels, cream/gold type, rounded cards and green accents. The play screen uses the same warm header, sheet frame and HUD styling with a plain dark stage behind the sheet music; the sheet-music page stays white on purpose.
+- Main menu: room backdrop matches the selected instrument; switching instruments fades the new room in. Instrument and Difficulty selectors accept `‹`/`›`, Left/Right arrows, or `←`/`→`; Up/Down + Enter or the mouse activates menu entries. Tab moves focus between the Instrument and Difficulty rows. Difficulty stays in sync with the setup screen and exercise library, and grades the room lighting — warm gold for Easy, neutral for Medium, cool and dimmer for Hard (tint gradient + color-adjust effect).
+- Exercise library: same room style as the main menu; type/difficulty selectors support Tab + Left/Right; level tiles are chosen with arrows/mouse + Enter. Each tile shows a miniature staff sketch and a green bar for furthest progress. Levels are generated from code on demand (see `exercises/README.md`) with the current instrument's transposition; the saved mode decides guided run vs first-note arm vs free practice (tuner-only falls back to guided).
+- Settings menu: full-screen, shares the main menu backdrop and warm glass styling; arrow selectors for Tempo/Metronome sound/Count-in, the Note start slider card includes the 120 BPM note-value ruler, plus a Start/Stop Metronome card; `Esc` or the back button leaves.
+- Play screen back navigation: `[ Setup ]` returns to setup. The top-left back button shows `‹ Exercises` for a generated exercise, `‹ Main menu` otherwise (or `Esc`), mirroring setup's `[ ‹ Exercises ]` / `[ ‹ Main menu ]` rule. The tuner's return button and the header back button return to the screen the tuner was opened from.
+- HUD: score/streak, the Prima Vista time-bonus meter under the streak, and a decorative mic meter.
+- Prima Vista: the full sheet is engraved up front with fixed measure positions so reveal never reflows or moves earlier measures; the HUD bonus bar is driven live by an `AnimationTimer`.
+- Completion summary: the final note's release (or a following accepted onset) closes its measured duration first. **Details** expands a selectable monospaced per-note trace.
+- Tuner UI: opened from the main menu or the tuning-fork icon in the bottom-right HUD (same icon returns). Meter colors: green ±5 ¢, amber ±25 ¢, red beyond. The cutoff is drawn as a gold line on the level gauge; drag/click the gauge to change it. The Note start slider shows 120 BPM note-value marks (1/64, 1/32, 1/16, 1/8) plus a live “≈ 1/32 note at 120 BPM” readout (default 50 ms sits just under 1/32).
+
+## Scoring internals
+
+Live scoring currently skips rests and bases its attainable cap on pitched notes only; silence during rests is not yet judged. Offline scoring has rest slots, but the file aligner currently supplies silence for them rather than checking raw YIN detections. This avoids treating accompaniment or note decay in an exported mix as a played note, but means a note played during an offline rest is not detected as an error yet.
+
 ## Screenshot verification
 
 Run with `-Ddemo.startup=true` to capture the main menu screen, or
