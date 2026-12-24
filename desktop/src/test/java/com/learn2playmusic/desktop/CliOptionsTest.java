@@ -52,7 +52,7 @@ class CliOptionsTest {
                 "--difficulty", "hard", "--pitch-cents", "70", "--timing-ms", "40",
                 "--mic-device", "USB Mic", "--ref-pitch", "442", "--theme", "dark",
                 "--zoom", "200", "--feedback=false", "--remember=false",
-                "--record=true", "--record-dir", "/tmp/cli-takes", "--mic-gain", "-9",
+                "--mic-gain", "-9",
                 "--tuner-instrument", "alto-sax"});
         assertFalse(cli.hasErrors(), () -> String.join(", ", cli.errors));
         SessionSettings s = SessionSettings.load(file);
@@ -77,8 +77,6 @@ class CliOptionsTest {
         assertTrue(reloaded.isFitWidth());
         assertTrue(reloaded.isShowFeedback());
         assertTrue(reloaded.isRemember());
-        assertFalse(reloaded.isRecord());
-        assertEquals("", reloaded.getRecordDir());
         assertEquals(0.0, reloaded.getMicGainDb());
         assertEquals(TransposingInstrument.BARITONE_SAX, reloaded.getTunerInstrument());
         assertNull(reloaded.getScorePath());
@@ -103,16 +101,12 @@ class CliOptionsTest {
     }
 
     @Test
-    void recordOptionsAreParsed() {
+    void recordingOptionsWereRemoved() {
         CliOptions cli = CliOptions.parse(new String[]{
-                "--record", "--record-dir=/tmp/takes", "--record=false"});
-        assertFalse(cli.hasErrors());
-        SessionSettings s = SessionSettings.defaults();
-        cli.applyTo(s);
-        assertFalse(s.isRecord());  // last one wins
-        assertEquals("/tmp/takes", s.getRecordDir());
-        assertTrue(s.hasCliOverride(SessionSettings.KEY_RECORD));
-        assertTrue(s.hasCliOverride(SessionSettings.KEY_RECORD_DIR));
+                "--record", "--record-dir=/tmp/takes"});
+        assertTrue(cli.hasErrors());
+        assertEquals(2, cli.errors.size());
+        assertTrue(cli.overrides.isEmpty());
     }
 
     @Test
@@ -168,7 +162,7 @@ class CliOptionsTest {
     void reportsInvalidValuesAtParseTime() {
         CliOptions cli = CliOptions.parse(new String[]{
                 "--tempo", "999", "--count-in", "3", "--mic-gain", "NaN",
-                "--note-cutoff", "12", "--record=maybe"});
+                "--note-cutoff", "12", "--remember=maybe"});
         assertTrue(cli.hasErrors());
         assertEquals(5, cli.errors.size());
         assertTrue(cli.overrides.isEmpty());

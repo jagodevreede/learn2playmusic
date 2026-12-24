@@ -13,9 +13,9 @@ import com.learn2playmusic.core.scoring.ScoreTracker;
 import com.sheetmusic4j.core.model.Chord;
 import com.sheetmusic4j.core.model.MusicElement;
 
+import javafx.animation.AnimationTimer;
 import javafx.application.Application;
 import javafx.application.Platform;
-import javafx.css.PseudoClass;
 import javafx.embed.swing.SwingFXUtils;
 import javafx.event.ActionEvent;
 import javafx.event.EventHandler;
@@ -27,7 +27,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Control;
 import javafx.scene.control.Label;
-import javafx.scene.control.Label;
+import javafx.scene.control.ProgressBar;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.WritableImage;
@@ -52,11 +52,14 @@ import javafx.stage.Stage;
 import javax.imageio.ImageIO;
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Learn2Play Music - JavaFX practice UI.
@@ -87,6 +90,8 @@ public class Main extends Application {
     private String loadedExerciseId;
     /** Full 16-measure Prima Vista exercise when one is loaded. */
     private Exercise loadedPrimaVistaExercise;
+    /** Exact MusicXML generated for the loaded Prima Vista round (for export). */
+    private String loadedPrimaVistaXml;
     /** Number of measures currently revealed on the fixed, fully-engraved Prima Vista sheet. */
     private int primaVistaRevealedMeasures = 0;
     private boolean progressDirty;
@@ -117,10 +122,35 @@ public class Main extends Application {
     private static final long FIRST_NOTE_PRE_ROLL_NS = 40_000_000L;
     private FileChooser fileChooser;
     private MicInput micInput;
+    /** Stages each scored run's audio privately; no recording UI or saved takes. */
     private TakeRecorder takeRecorder;
     private PitchProcessorListener pitchListener;
+    private PerformanceExporter exporter;
+    private PerformanceSummaryView summaryView;
+    private SummaryState summary;
+    private final Set<SummaryState> summaryStates = new LinkedHashSet<>();
+    private long nextSummaryId = 1L;
+    private Path lastExportDir;
     private String loadedTitle = "No score loaded";
     private boolean tunerActive = false;
+
+    /** One completed run's summary data (temporary WAV + exact MusicXML). */
+    private static final class SummaryState {
+        final long id;
+        final String title;
+        final String musicXml;
+        final TakeRecorder.Take take;
+        boolean open = true;
+        boolean exporting = false;
+        boolean deleteWhenIdle = false;
+
+        SummaryState(long id, String title, String musicXml, TakeRecorder.Take take) {
+            this.id = id;
+            this.title = title;
+            this.musicXml = musicXml;
+            this.take = take;
+        }
+    }
 
     // --- UI controls -------------------------------------------------------
     private Button backBtn;
@@ -131,10 +161,8 @@ public class Main extends Application {
     private StackPane practiceCenter;
     private HBox practiceFooter;
     private HBox tunerFooter;
-    private Button recordToggleBtn;
     private Button playBtn;
     private Button stopBtn;
-    private Label recIndicator;
 
     private Label headerKickerLabel;
     private Label titleLabel;
@@ -143,10 +171,18 @@ public class Main extends Application {
     private Label statusLabel;
     private Label scoreLabel;
     private Label streakLabel;
+    private VBox timeBonusBox;
+    private Label timeBonusLabel;
+    private ProgressBar timeBonusBar;
+    private boolean timeBonusTimerActive = false;
+    private final AnimationTimer timeBonusTimer = new AnimationTimer() {
+        @Override
+        public void handle(long now) {
+            updateLiveTimeBonus();
+        }
+    };
 
     private final LevelMeter levelMeter = new LevelMeter();
-
-    private static final PseudoClass RECORDING = PseudoClass.getPseudoClass("recording");
 
     @Override
     public void start(Stage primaryStage) {
@@ -216,6 +252,19 @@ public class Main extends Application {
                 new FileChooser.ExtensionFilter("MusicXML Files", "*.mxl", "*.xml"));
 
         createControls();
+        exporter = new PerformanceExporter();
+        summaryView = new PerformanceSummaryView(new PerformanceSummaryView.Listener() {
+            @Override
+            public void onExport() {
+                exportSummary();
+            }
+
+            @Override
+            public void onClose() {
+                closeSummary();
+            }
+        });
+        setNodeVisible(summaryView, false);
         startupView = new StartupView(settings, fileChooser,
                 this::saveSettings, this::startSession,
                 this::openTunerFromSetup, this::resetSettings, this::showMainMenu,
@@ -280,7 +329,7 @@ public class Main extends Application {
         VBox panel = new VBox(0, header, screens, footers);
         panel.getStyleClass().add("app-panel");
 
-        StackPane root = new StackPane(panel);
+        StackPane root = new StackPane(panel, summaryView);
         root.getStyleClass().add("root-pane");
 
         scene = new Scene(root, 1400, 900);
@@ -296,7 +345,7 @@ public class Main extends Application {
                 (obs, oldV, newV) -> updateSystemWidth());
 
         stage.show();
-        stage.setOnCloseRequest(e -> shutdownRecording());
+        stage.setOnCloseRequest(e -> shutdownApp());
         syncPanelFromSettings();
 
         // Verification helpers / explicit --autostart skip the setup screen.
@@ -308,7 +357,10 @@ public class Main extends Application {
 
         scene.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
             if (event.getCode() != KeyCode.ESCAPE || event.isConsumed()) return;
-            if (tunerActive) {
+            if (summary != null && summary.open) {
+                closeSummary();
+                event.consume();
+            } else if (tunerActive) {
                 returnFromTuner();
                 event.consume();
             } else if (currentScreen == Screen.PRACTICE) {
@@ -420,10 +472,6 @@ public class Main extends Application {
         stopBtn.getStyleClass().add("secondary-button");
         stopBtn.setDisable(true);
         stopBtn.setOnAction(e -> stopPlayThrough());
-
-        recIndicator = label("\u25CF REC", "rec-indicator");
-        recIndicator.setVisible(false);
-        recIndicator.setManaged(false);
     }
 
     private SettingsMenuView.Listener createSettingsMenuListener() {
@@ -464,14 +512,6 @@ public class Main extends Application {
             }
 
             @Override
-            public void onRecordChanged(boolean record) {
-                settings.applyValue(SessionSettings.KEY_RECORD, Boolean.toString(record));
-                settings.clearCliOverride(SessionSettings.KEY_RECORD);
-                saveSettings();
-                if (startupView != null) startupView.refresh();
-            }
-
-            @Override
             public void onMetronomeStart() {
                 startMetronome();
             }
@@ -484,8 +524,19 @@ public class Main extends Application {
     }
 
     private HBox createFooter() {
-        VBox transport = new VBox(5, new HBox(10, playBtn, stopBtn, recIndicator), statusLabel);
-        VBox scoreBox = new VBox(3, scoreLabel, streakLabel);
+        VBox transport = new VBox(5, new HBox(10, playBtn, stopBtn), statusLabel);
+        timeBonusLabel = label("TIME BONUS +" + PrimaVistaTimeBonus.MAX_BONUS
+                + " / " + PrimaVistaTimeBonus.MAX_BONUS, "time-bonus-label");
+        timeBonusBar = new ProgressBar(1.0);
+        timeBonusBar.getStyleClass().add("time-bonus-bar");
+        timeBonusBar.setPrefWidth(190);
+        timeBonusBar.setMaxWidth(Region.USE_PREF_SIZE);
+        timeBonusBar.setPrefHeight(7);
+        timeBonusBar.setMaxHeight(7);
+        timeBonusBox = new VBox(3, timeBonusLabel, timeBonusBar);
+        timeBonusBox.setAlignment(Pos.CENTER);
+        setNodeVisible(timeBonusBox, false);
+        VBox scoreBox = new VBox(3, scoreLabel, streakLabel, timeBonusBox);
         scoreBox.getStyleClass().add("hud-card");
         scoreBox.setAlignment(Pos.CENTER);
         scoreBox.setMaxWidth(Region.USE_PREF_SIZE);
@@ -493,16 +544,10 @@ public class Main extends Application {
         StackPane scoreArea = new StackPane(scoreBox);
         HBox.setHgrow(scoreArea, Priority.ALWAYS);
 
-        // Clickable record button: red dot while a take is active, grey otherwise.
-        recordToggleBtn = new Button();
-        recordToggleBtn.getStyleClass().add("record-toggle-button");
-        recordToggleBtn.setOnAction(e -> toggleRecording());
-        updateRecordIcon();
-
         VBox meterBox = new VBox(3, levelMeter, label("\u221250c | 0 | +50c", "meter-scale"));
         meterBox.setAlignment(Pos.CENTER);
 
-        HBox right = new HBox(12, tunerToggleBtn, recordToggleBtn, meterBox);
+        HBox right = new HBox(12, tunerToggleBtn, meterBox);
         right.setAlignment(Pos.CENTER_RIGHT);
 
         HBox footer = new HBox(18, transport, scoreArea, right);
@@ -580,12 +625,6 @@ public class Main extends Application {
         return glyph;
     }
 
-    /** Vector record dot: red while a take is being captured, grey otherwise. */
-    private static Group recordGlyph(boolean recording) {
-        Color color = Color.web(recording ? "#ef6b6b" : "#8c7d6b");
-        return new Group(new Circle(7, 7, 5.5, color));
-    }
-
     /** True while the loaded score is a generated exercise, not a custom file. */
     private boolean isGeneratedExerciseSelected() {
         return settings != null && settings.getExerciseId() != null
@@ -628,34 +667,6 @@ public class Main extends Application {
         else showScreen(Screen.MENU);
     }
 
-    /** True while a take is being written, however it was started. */
-    private boolean isRecording() {
-        return (takeRecorder != null && takeRecorder.isRecording())
-                || (micInput != null && micInput.isRecording());
-    }
-
-    /** Refresh the HUD record button dot, tooltip and the REC label together. */
-    private void updateRecordingUi() {
-        boolean recording = isRecording();
-        if (recIndicator != null) {
-            recIndicator.setVisible(recording);
-            recIndicator.setManaged(recording);
-        }
-        updateRecordIcon();
-    }
-
-    /** Refresh the HUD record button graphic and tooltip from the take state. */
-    private void updateRecordIcon() {
-        if (recordToggleBtn == null) return;
-        boolean recording = isRecording();
-        recordToggleBtn.setGraphic(recordGlyph(recording));
-        recordToggleBtn.pseudoClassStateChanged(RECORDING, recording);
-        setTooltipText(recordToggleBtn, recording
-                ? "Recording \u2013 click to stop" : "Not recording \u2013 click to record");
-        recordToggleBtn.setAccessibleText(
-                "Recording: " + (recording ? "on" : "off") + " (click to toggle)");
-    }
-
     /** Update a control's tooltip text without replacing the Tooltip instance. */
     private static void setTooltipText(Control control, String text) {
         if (text == null) {
@@ -668,62 +679,6 @@ public class Main extends Application {
         } else {
             tooltip.setText(text);
         }
-    }
-
-    /** Toggle a manual recording take from the HUD record button. */
-    private void toggleRecording() {
-        if (isRecording()) {
-            stopManualRecording();
-        } else {
-            startManualRecording();
-        }
-    }
-
-    /** Start a take on demand (the mic is started automatically if needed). */
-    private void startManualRecording() {
-        if (isRecording()) return;
-        if (micInput == null || !micInput.isRunning()) {
-            startMic();
-            if (micInput == null || !micInput.isRunning()) return;
-        }
-        if (takeRecorder == null) {
-            Path recordingDir = prepareRecording();
-            if (recordingDir == null) {
-                statusLabel.setText("Recording is not available in this session");
-                return;
-            }
-            try {
-                takeRecorder = new TakeRecorder(micInput, recordingDir, loadedTitle);
-            } catch (IOException ex) {
-                statusLabel.setText("Could not prepare recordings: " + ex.getMessage());
-                return;
-            }
-        }
-        try {
-            String takeName = takeRecorder.startTake();
-            updateRecordingUi();
-            statusLabel.setText("Recording " + takeName + " \u2013 play along!");
-        } catch (IOException | RuntimeException ex) {
-            updateRecordingUi();
-            statusLabel.setText("Could not start recording: " + ex.getMessage());
-        }
-    }
-
-    /** Stop a take started from the HUD record button (armed runs discard it). */
-    private void stopManualRecording() {
-        if (takeRecorder == null || !takeRecorder.isRecording()) {
-            updateRecordingUi();
-            return;
-        }
-        if (runState == RunState.ARMED) {
-            takeRecorder.cancelTake();
-            updateRecordingUi();
-            statusLabel.setText("Recording cancelled");
-            return;
-        }
-        Path take = stopRecordingTake();
-        updateRecordingUi();
-        statusLabel.setText(take != null ? "Take saved to " + take : "Recording stopped");
     }
 
     /** Return from the exercise/session screen to the main menu. */
@@ -742,8 +697,12 @@ public class Main extends Application {
     }
 
     /** Exercise library: materialise the level and go straight into the play screen. */
+    /** Menu/library selection: switching scores always abandons a completed summary. */
     private void selectExercise(Exercise exercise) {
         try {
+            closeSummary();
+            loadedExerciseId = null;
+            loadedPrimaVistaXml = null;
             loadedPrimaVistaExercise = null;
             Path file = ExerciseStore.write(exercise, settings.getTunerInstrument());
             settings.selectExercise(exercise.id(), file.toString());
@@ -798,9 +757,11 @@ public class Main extends Application {
             Path file = ExerciseStore.write(exercise, settings.getTunerInstrument());
             settings.selectExercise(level.id(), file.toString());
             loadedPrimaVistaExercise = exercise;
+            loadedPrimaVistaXml = Files.readString(file, StandardCharsets.UTF_8);
             return true;
         } catch (IOException ex) {
             System.err.println("Could not generate Prima Vista exercise: " + ex.getMessage());
+            loadedPrimaVistaXml = null;
             return false;
         }
     }
@@ -808,6 +769,7 @@ public class Main extends Application {
     /** Play button in Prima Vista: every run gets a new random 16 measures. */
     private void startPrimaVistaReplay() {
         if (runState != RunState.IDLE || !isPrimaVistaSelected()) return;
+        closeSummary();
         activeMode = SessionSettings.Mode.FIRST_NOTE;
         settings.setMode(SessionSettings.Mode.FIRST_NOTE);
         settings.applyValue(SessionSettings.KEY_DIFFICULTY, Difficulty.EASY.name());
@@ -890,6 +852,8 @@ public class Main extends Application {
         settings.rememberScore(selectedFile.getAbsolutePath());
         loadedExerciseId = null;
         loadedPrimaVistaExercise = null;
+        loadedPrimaVistaXml = null;
+        closeSummary();
         saveSettings();
         showScreen(Screen.STARTUP);
         startupView.setStatus("Score selected \u2014 press Start session when ready");
@@ -919,24 +883,18 @@ public class Main extends Application {
         startMic();
     }
 
-    /** Main menu: finish any active recording and quit. */
+    /** Main menu: finish exports/cleanup and quit. */
     private void exitApp() {
-        shutdownRecording();
+        shutdownApp();
         if (stage != null) stage.close();
         Platform.exit();
     }
 
     /** Show one of the app screens and update all screen-dependent UI. */
     private void showScreen(Screen screen) {
+        if (currentScreen != screen) closeSummary();
         if (runState != RunState.IDLE && screen != Screen.PRACTICE) {
             stopPlayThrough();  // don't leave an exercise running in the background
-        }
-        String takeSaved = null;
-        if (currentScreen == Screen.PRACTICE && screen != Screen.PRACTICE
-                && takeRecorder != null && takeRecorder.isRecording()) {
-            Path take = stopRecordingTake();
-            updateRecordingUi();
-            if (take != null) takeSaved = "Take saved to " + take;
         }
         if (screen == Screen.TUNER && currentScreen != Screen.TUNER) {
             tunerReturnScreen = currentScreen;
@@ -967,11 +925,12 @@ public class Main extends Application {
         // while an exercise is armed/running.
         updatePitchListenerEnabled();
         updateBackButton();
+        updateTimeBonusForScreen(screen);
 
         if (menu) {
             mainMenuView.setInstrument(settings.getTunerInstrument());
             mainMenuView.setDifficulty(settings.getDifficulty());
-            mainMenuView.setStatus(takeSaved);
+            mainMenuView.setStatus(null);
             mainMenuView.requestMenuFocus();
             return;
         }
@@ -992,7 +951,6 @@ public class Main extends Application {
             return;
         }
         if (startup) {
-            if (takeSaved != null) startupView.setStatus(takeSaved);
             startupView.refresh();
             return;
         }
@@ -1076,6 +1034,7 @@ public class Main extends Application {
     private void updateEffectiveTempo() {
         tempoBpm = settings.getTempoSource() == SessionSettings.TempoSource.AUTO
                 ? scoreTempoBpm : settings.getManualBpm();
+        if (pitchListener != null) pitchListener.setTempoBpm(tempoBpm);
         updateTempoLabel();
     }
 
@@ -1127,75 +1086,138 @@ public class Main extends Application {
         }
     }
 
-    /**
-     * Ask where this session's takes should go. A CLI-supplied folder is used
-     * as-is for this run; otherwise the last folder is offered as the starting
-     * point. Cancelling falls back to ~/Learn2PlayMusic/recordings so a take is
-     * never lost just because the dialog was dismissed.
-     */
-    private Path prepareRecording() {
-        if (settings.getMode() == SessionSettings.Mode.TUNER) {
-            return null;
-        }
-        String saved = settings.getRecordDir();
-        if (settings.hasCliOverride(SessionSettings.KEY_RECORD_DIR)
-                && saved != null && !saved.isBlank()) {
-            return Path.of(saved);
-        }
+    // ----------------------------------------------------------------------
+    // Completion summary, temporary audio and export
+    // ----------------------------------------------------------------------
 
-        DirectoryChooser chooser = new DirectoryChooser();
-        chooser.setTitle("Where should this session's recordings be saved?");
-        if (saved != null && !saved.isBlank() && Files.isDirectory(Path.of(saved))) {
-            chooser.setInitialDirectory(Path.of(saved).toFile());
-        }
-        File chosen = chooser.showDialog(stage);
-        Path dir;
-        if (chosen != null) {
-            dir = chosen.toPath();
-            settings.clearCliOverride(SessionSettings.KEY_RECORD_DIR);
+    /** Show the summary for a completed run and retain its staged WAV until closed. */
+    private void showSummary(PerformanceReport report, TakeRecorder.Take take) {
+        if (report == null) return;
+        closeSummary();
+        String xml = isLoadedPrimaVista() ? loadedPrimaVistaXml : null;
+        SummaryState state = new SummaryState(nextSummaryId++, loadedTitle, xml, take);
+        summaryStates.add(state);
+        summary = state;
+        summaryView.showReport(report, isLoadedPrimaVista(), take != null, xml != null && !xml.isEmpty());
+        setNodeVisible(summaryView, true);
+        summaryView.requestFocus();
+        if (report.hasTimeBonus()) {
+            showFrozenTimeBonus(report);
         } else {
-            dir = Path.of(System.getProperty("user.home"), "Learn2PlayMusic", "recordings");
-            startupView.setStatus("Recording to default folder " + dir);
+            hideTimeBonus();
         }
-        settings.applyValue(SessionSettings.KEY_RECORD_DIR, dir.toString());
-        startupView.setRecordDir(dir.toString());
-        saveSettings();
-        return dir;
     }
 
-    /** Finish any active take and wait for its MP3 conversion before quitting. */
-    private void shutdownRecording() {
+    /** Close the overlay and release the staged audio once no export is using it. */
+    private void closeSummary() {
+        SummaryState state = summary;
+        if (state == null) {
+            setNodeVisible(summaryView, false);
+            return;
+        }
+        summary = null;
+        state.open = false;
+        setNodeVisible(summaryView, false);
+        cleanupSummaryState(state);
+        if (currentScreen == Screen.PRACTICE && isLoadedPrimaVista()
+                && runState == RunState.IDLE) {
+            setNodeVisible(timeBonusBox, true);
+            resetTimeBonusDisplay();
+        }
+    }
+
+    private void cleanupSummaryState(SummaryState state) {
+        if (state == null) return;
+        if (state.exporting) {
+            state.deleteWhenIdle = true;
+            return;
+        }
+        if (state.take != null) state.take.delete();
+        summaryStates.remove(state);
+    }
+
+    /** Export every available artifact for the open summary into a chosen folder. */
+    private void exportSummary() {
+        SummaryState state = summary;
+        if (state == null || !state.open || state.exporting) return;
+        boolean hasAudio = state.take != null;
+        boolean hasXml = state.musicXml != null && !state.musicXml.isEmpty();
+        if (!hasAudio && !hasXml) return;
+
+        DirectoryChooser chooser = new DirectoryChooser();
+        chooser.setTitle("Export this performance to\u2026");
+        Path initial = initialExportDirectory();
+        if (initial != null && Files.isDirectory(initial)) {
+            chooser.setInitialDirectory(initial.toFile());
+        }
+        File chosen = chooser.showDialog(stage);
+        if (chosen == null) return;
+        Path destination = chosen.toPath();
+        lastExportDir = destination;
+        state.exporting = true;
+        summaryView.setExporting(true);
+        summaryView.setExportStatus("Exporting to " + destination + "\u2026", false);
+
+        Path wav = state.take != null ? state.take.wav() : null;
+        long trimLeadNs = state.take != null ? state.take.trimLeadNs() : 0L;
+        exporter.exportAsync(destination, state.title, state.musicXml, wav, trimLeadNs)
+                .whenComplete((result, error) -> Platform.runLater(() -> {
+                    state.exporting = false;
+                    boolean stillCurrent = summary == state && state.open;
+                    if (stillCurrent) {
+                        summaryView.setExporting(false);
+                        if (error != null) {
+                            Throwable cause = error.getCause() != null ? error.getCause() : error;
+                            summaryView.setExportStatus("Export failed: " + cause.getMessage(), true);
+                        } else {
+                            String names = result.files().stream()
+                                    .map(path -> path.getFileName().toString())
+                                    .reduce((a, b) -> a + ", " + b).orElse("");
+                            summaryView.setExportStatus("Exported " + names + " to " + destination, false);
+                            summaryView.setExporting(false);
+                        }
+                    }
+                    if (state.deleteWhenIdle || !state.open) {
+                        cleanupSummaryState(state);
+                    }
+                }));
+    }
+
+    private Path initialExportDirectory() {
+        if (lastExportDir != null && Files.isDirectory(lastExportDir)) return lastExportDir;
+        Path recordings = Path.of(System.getProperty("user.home"), "Learn2PlayMusic", "recordings");
+        if (Files.isDirectory(recordings)) return recordings;
+        return Path.of(System.getProperty("user.home"));
+    }
+
+    /** Cancel active staging, wait for exports, and remove temp WAVs before quitting. */
+    private void shutdownApp() {
+        stopTimeBonusTimer();
+        closeSummary();
         if (progressDirty) {
             saveSettings();
             progressDirty = false;
         }
-        if (takeRecorder == null) return;
-        if (takeRecorder.isRecording()) {
-            if (runState == RunState.ARMED) takeRecorder.cancelTake();
-            else stopRecordingTake();
+        if (takeRecorder != null && takeRecorder.isRecording()) {
+            takeRecorder.cancelTake();
         }
-        takeRecorder.awaitIdle();
-    }
-
-    /**
-     * Stop the active take, naming the MP3 with the performance's current
-     * score points when a scorer is available.
-     *
-     * @return the final MP3 path, or {@code null} when no take was active
-     */
-    private Path stopRecordingTake() {
-        if (takeRecorder == null) return null;
-        return pitchListener != null
-                ? takeRecorder.stopTake(pitchListener.getScore())
-                : takeRecorder.stopTake();
+        if (exporter != null) {
+            exporter.close();
+        }
+        for (SummaryState state : List.copyOf(summaryStates)) {
+            state.exporting = false;
+            cleanupSummaryState(state);
+        }
     }
 
     /** Discard saved settings and restore built-in defaults. */
     private void resetSettings() {
+        closeSummary();
         settings.resetToDefaults();
         progressDirty = false;
         loadedExerciseId = null;
         loadedPrimaVistaExercise = null;
+        loadedPrimaVistaXml = null;
         if (cli != null) cli.overrides.clear();
         saveSettings();
         syncPanelFromSettings();
@@ -1287,23 +1309,12 @@ public class Main extends Application {
             return;
         }
 
-        Path recordingDir = settings.isRecord() ? prepareRecording() : null;
         syncPanelFromSettings();
         loadedExerciseId = settings.hasCliOverride(SessionSettings.KEY_SCORE)
                 ? null : settings.getExerciseId();
         progressDirty = false;
         if (hasScore) {
             loadFileFrom(new File(score));
-        }
-        if (recordingDir != null) {
-            try {
-                takeRecorder = new TakeRecorder(micInput, recordingDir, loadedTitle);
-            } catch (IOException ex) {
-                takeRecorder = null;
-                statusLabel.setText("Could not prepare recordings: " + ex.getMessage());
-            }
-        } else {
-            takeRecorder = null;
         }
         saveSettings();
 
@@ -1334,6 +1345,7 @@ public class Main extends Application {
     }
 
     private void loadFileFrom(File selectedFile) {
+        closeSummary();
         if (runState != RunState.IDLE) {
             stopPlayThrough();
         }
@@ -1356,21 +1368,6 @@ public class Main extends Application {
             loadedTitle = title;
             if (currentScreen == Screen.PRACTICE) {
                 titleLabel.setText(title);
-            }
-            // Rebuild an existing recorder so new takes use the new score's title
-            // (and stop any take that was running for the previous score).
-            if (takeRecorder != null) {
-                if (takeRecorder.isRecording()) {
-                    stopRecordingTake();
-                }
-                Path recordingDir = takeRecorder.getOutputDir();
-                try {
-                    takeRecorder = new TakeRecorder(micInput, recordingDir, loadedTitle);
-                } catch (IOException ex) {
-                    takeRecorder = null;
-                    statusLabel.setText("Could not prepare recordings: " + ex.getMessage());
-                }
-                updateRecordingUi();
             }
 
             // 2) Render the sheet music (page color stays white).
@@ -1395,14 +1392,17 @@ public class Main extends Application {
             if (pitchListener != null) {
                 micInput.removeListener(pitchListener);
             }
-            pitchListener = new PitchProcessorListener(score);
-            pitchListener.attachClock(clock);
-            pitchListener.setDifficulty(settings.getDifficulty());
+            PitchProcessorListener listener = new PitchProcessorListener(score);
+            pitchListener = listener;
+            listener.attachClock(clock);
+            listener.setDifficulty(settings.getDifficulty());
+            listener.setTitle(loadedTitle);
+            listener.setTempoBpm(tempoBpm);
             updatePitchListenerEnabled();
             scoreLabel.setText(String.format("SCORE: %04.0f / %.0f",
-                    0.0, pitchListener.getMaxScore()));
-            pitchListener.setUiCallback(createPitchUiCallback());
-            micInput.addListener(pitchListener);
+                    0.0, listener.getMaxScore()));
+            listener.setUiCallback(createPitchUiCallback(listener));
+            micInput.addListener(listener);
 
             playBtn.setDisable(false);
             statusLabel.setText("Loaded " + expectedNotes.size() + " notes, " + tempoBpm + " bpm");
@@ -1446,13 +1446,15 @@ public class Main extends Application {
         }
     }
 
-    private PitchProcessorListener.UiCallback createPitchUiCallback() {
+    private PitchProcessorListener.UiCallback createPitchUiCallback(
+            PitchProcessorListener source) {
         return new PitchProcessorListener.UiCallback() {
             @Override
             public void onScoreUpdate(double scoreValue, int streak, int maxStreak) {
                 Platform.runLater(() -> {
-                    scoreLabel.setText(String.format("SCORE: %04.0f / %.0f",
-                            scoreValue, pitchListener.getMaxScore()));
+                    if (source != pitchListener) return;
+                    double max = source.getMaxScore();
+                    scoreLabel.setText(String.format("SCORE: %04.0f / %.0f", scoreValue, max));
                     double multiplier = ScoreTracker.multiplierFor(streak);
                     streakLabel.setText(String.format("STREAK: %d\u00D7 (\u00D7%.2f) \uD83D\uDD25",
                             streak, multiplier));
@@ -1462,7 +1464,10 @@ public class Main extends Application {
             @Override
             public void onNoteResult(int noteIndex, boolean correct, int detectedMidiNote) {
                 Platform.runLater(() -> {
+                    if (source != pitchListener) return;
                     if (runState != RunState.IDLE && loadedExerciseId != null) {
+                        // Prima Vista progress is score-based; other generated
+                        // exercises still track furthest judged note.
                         recordRunProgress(noteIndex + 1);
                     }
                     boolean primaVista = isLoadedPrimaVista();
@@ -1487,7 +1492,11 @@ public class Main extends Application {
 
             @Override
             public void onPerformanceComplete() {
-                Platform.runLater(Main.this::onExerciseComplete);
+                Platform.runLater(() -> {
+                    if (source == pitchListener) {
+                        Main.this.onExerciseComplete(source.getReport());
+                    }
+                });
             }
 
             @Override
@@ -1500,7 +1509,9 @@ public class Main extends Application {
 
             @Override
             public void onPerformanceReset() {
-                Platform.runLater(() -> sheetMusicView.clearAllHighlights());
+                Platform.runLater(() -> {
+                    if (source == pitchListener) sheetMusicView.clearAllHighlights();
+                });
             }
         };
     }
@@ -1590,6 +1601,87 @@ public class Main extends Application {
         });
     }
 
+    /** Privately stage this scored run's audio for on-demand export from its summary. */
+    private void startRunStaging() {
+        if (micInput == null || !micInput.isRunning()) return;
+        if (takeRecorder == null) takeRecorder = new TakeRecorder(micInput);
+        try {
+            if (!takeRecorder.isRecording()) takeRecorder.startTake();
+        } catch (IOException | RuntimeException ex) {
+            System.err.println("Could not stage audio for export: " + ex.getMessage());
+        }
+    }
+
+    /** Show and reset the HUD time-bonus meter for a Prima Vista run; hide it otherwise. */
+    private void startTimeBonusRun() {
+        if (!isLoadedPrimaVista()) {
+            hideTimeBonus();
+            return;
+        }
+        if (timeBonusBox != null) setNodeVisible(timeBonusBox, true);
+        resetTimeBonusDisplay();
+        if (!timeBonusTimerActive) {
+            timeBonusTimerActive = true;
+            timeBonusTimer.start();
+        }
+    }
+
+    private void stopTimeBonusTimer() {
+        if (timeBonusTimerActive) {
+            timeBonusTimer.stop();
+            timeBonusTimerActive = false;
+        }
+    }
+
+    private void hideTimeBonus() {
+        stopTimeBonusTimer();
+        if (timeBonusBox != null) setNodeVisible(timeBonusBox, false);
+    }
+
+    private void updateTimeBonusForScreen(Screen screen) {
+        if (screen == Screen.PRACTICE && isLoadedPrimaVista()) {
+            if (timeBonusBox != null) setNodeVisible(timeBonusBox, true);
+            resetTimeBonusDisplay();
+        } else {
+            hideTimeBonus();
+        }
+    }
+
+    private void resetTimeBonusDisplay() {
+        if (timeBonusBar != null) timeBonusBar.setProgress(1.0);
+        if (timeBonusLabel != null) {
+            timeBonusLabel.setText("TIME BONUS +" + PrimaVistaTimeBonus.MAX_BONUS
+                    + " / " + PrimaVistaTimeBonus.MAX_BONUS);
+        }
+    }
+
+    private void updateLiveTimeBonus() {
+        if (!isLoadedPrimaVista() || runState == RunState.IDLE) {
+            stopTimeBonusTimer();
+            return;
+        }
+        long elapsedMs = pitchListener == null ? 0L
+                : pitchListener.getElapsedPlayedMs(System.nanoTime());
+        if (timeBonusBar != null) {
+            timeBonusBar.setProgress(PrimaVistaTimeBonus.fractionFor(elapsedMs));
+        }
+        if (timeBonusLabel != null) {
+            int bonus = PrimaVistaTimeBonus.bonusFor(elapsedMs);
+            timeBonusLabel.setText("TIME BONUS +" + bonus
+                    + " / " + PrimaVistaTimeBonus.MAX_BONUS);
+        }
+    }
+
+    /** Freeze the HUD meter at the completed run's scored bonus. */
+    private void showFrozenTimeBonus(PerformanceReport report) {
+        stopTimeBonusTimer();
+        if (timeBonusBox == null || report == null) return;
+        setNodeVisible(timeBonusBox, true);
+        timeBonusBar.setProgress(PrimaVistaTimeBonus.fractionFor(report.totalPlayedMs()));
+        timeBonusLabel.setText("TIME BONUS +" + report.timeBonus()
+                + " / " + report.timeBonusMax());
+    }
+
     /** One-click exercise: arm mic, metronome, count-in, cursor and scoring together. */
     private void startPlayThrough() {
         if (runState != RunState.IDLE) return;
@@ -1597,6 +1689,7 @@ public class Main extends Application {
             statusLabel.setText("Load a score first");
             return;
         }
+        closeSummary();
         if (metronome != null) {
             metronome.stop();
             metronome = null;
@@ -1604,6 +1697,7 @@ public class Main extends Application {
         if (micInput == null || !micInput.isRunning()) {
             startMic();
         }
+        startRunStaging();
 
         int countInBeats = barsBefore * 4;
         startMetronomeWithCountIn(countInBeats);
@@ -1616,17 +1710,7 @@ public class Main extends Application {
                 settings.getDifficulty() == Difficulty.EASY);
         scheduledPlayback.start();
         updatePitchListenerEnabled();
-
-        if (takeRecorder != null) {
-            try {
-                String takeName = takeRecorder.startTake();
-                updateRecordingUi();
-                statusLabel.setText("Recording " + takeName + " \u2013 play along!");
-            } catch (IOException | RuntimeException ex) {
-                updateRecordingUi();
-                statusLabel.setText("Could not start recording: " + ex.getMessage());
-            }
-        }
+        startTimeBonusRun();
 
         setRunControlsDisabled(true);
 
@@ -1636,8 +1720,8 @@ public class Main extends Application {
     }
 
     /**
-     * First-note start: stage the mic and recording, then wait for the player's
-     * first confident onset. No click, count-in or cursor runs until then.
+     * First-note start: stage the mic and temporary audio, then wait for the
+     * player's first confident onset. No click, count-in or cursor runs until then.
      */
     private void armFirstNoteRun() {
         if (runState != RunState.IDLE) return;
@@ -1645,6 +1729,7 @@ public class Main extends Application {
             statusLabel.setText("Load a score first");
             return;
         }
+        closeSummary();
         if (metronome != null) {
             metronome.stop();
             metronome = null;
@@ -1652,6 +1737,7 @@ public class Main extends Application {
         if (micInput == null || !micInput.isRunning()) {
             startMic();
         }
+        startRunStaging();
         if (pitchListener != null) {
             pitchListener.startPerformance();
             pitchListener.setAwaitingFirstNote(true);
@@ -1661,20 +1747,10 @@ public class Main extends Application {
         clock.configure(tempoBpm, 0);
         runState = RunState.ARMED;
         updatePitchListenerEnabled();
+        startTimeBonusRun();
         setRunControlsDisabled(true);
 
-        if (takeRecorder != null) {
-            try {
-                String takeName = takeRecorder.startTake();
-                updateRecordingUi();
-                statusLabel.setText("Recording " + takeName + " \u2013 play the first note to begin");
-            } catch (IOException | RuntimeException ex) {
-                updateRecordingUi();
-                statusLabel.setText("Could not start recording: " + ex.getMessage());
-            }
-        } else {
-            statusLabel.setText("Waiting for the first note to begin");
-        }
+        statusLabel.setText("Waiting for the first note to begin");
     }
 
     /** Called on the mic thread when the first onset of an armed run arrives. */
@@ -1683,7 +1759,7 @@ public class Main extends Application {
         // Stamp beat 1 before the listener scores this onset. The metronome's
         // first tick will call markBeatOneIfUnset and leave this stamp alone.
         clock.markBeatOneIfUnset(timestampNs);
-        if (takeRecorder != null) {
+        if (takeRecorder != null && takeRecorder.isRecording()) {
             long sinceStart = timestampNs - takeRecorder.getStartedNs();
             takeRecorder.setTrimLeadNs(sinceStart - FIRST_NOTE_PRE_ROLL_NS);
         }
@@ -1706,17 +1782,10 @@ public class Main extends Application {
         statusLabel.setText("Play through \u2013 play along!");
     }
 
-    /** Remember the furthest judged note of a generated exercise's run. */
+    /** Remember the furthest judged note of a non-Prima-Vista generated exercise. */
     private void recordRunProgress(int notesJudged) {
         if (loadedExerciseId == null || expectedNotes.isEmpty()) return;
-        if (isPrimaVistaId(loadedExerciseId)) {
-            int completedMeasures = notesJudged / PrimaVistaGenerator.NOTES_PER_MEASURE;
-            double fraction = completedMeasures / (double) PrimaVistaGenerator.MEASURE_COUNT;
-            if (settings.recordExerciseProgress(loadedExerciseId, fraction)) {
-                progressDirty = true;
-            }
-            return;
-        }
+        if (isPrimaVistaId(loadedExerciseId)) return; // score-based progress handles it
         int pitched = 0;
         for (Note note : expectedNotes) {
             if (!note.isRest) pitched++;
@@ -1727,18 +1796,38 @@ public class Main extends Application {
         }
     }
 
-    /** Called on the FX thread once the scorer has judged the last note. */
-    private void onExerciseComplete() {
+    /** Prima Vista progress is the best score / maximum score for that register. */
+    private void recordPrimaVistaProgress(double score, double maxScore) {
+        if (loadedExerciseId == null || !isPrimaVistaId(loadedExerciseId)) return;
+        if (!(maxScore > 0.0) || !Double.isFinite(score)) return;
+        double fraction = Math.max(0.0, Math.min(1.0, score / maxScore));
+        if (settings.recordExerciseProgress(loadedExerciseId, fraction)) {
+            progressDirty = true;
+        }
+    }
+
+    /** Called on the FX thread once the final note has been released. */
+    private void onExerciseComplete(PerformanceReport report) {
         if (runState == RunState.IDLE) return;
-        recordRunProgress(expectedNotes.size());
-        stopPlayThrough(true);
+        PerformanceReport finalReport = report != null
+                ? report : (pitchListener != null ? pitchListener.getReport() : null);
+        if (finalReport != null && isLoadedPrimaVista()) {
+            finalReport = finalReport.withTimeBonus(
+                    PrimaVistaTimeBonus.bonusFor(finalReport.totalPlayedMs()),
+                    PrimaVistaTimeBonus.MAX_BONUS,
+                    PrimaVistaTimeBonus.IDEAL_DURATION_MS);
+        }
+        if (finalReport != null) {
+            recordPrimaVistaProgress(finalReport.score(), finalReport.maxScore());
+        }
+        stopPlayThrough(true, finalReport);
     }
 
     private void stopPlayThrough() {
-        stopPlayThrough(false);
+        stopPlayThrough(false, null);
     }
 
-    private void stopPlayThrough(boolean completed) {
+    private void stopPlayThrough(boolean completed, PerformanceReport report) {
         if (runState == RunState.IDLE) return;
         boolean wasArmed = runState == RunState.ARMED;
         runState = RunState.IDLE;
@@ -1755,6 +1844,17 @@ public class Main extends Application {
             metronome = null;
         }
 
+        if (completed && report != null && report.hasTimeBonus()) {
+            showFrozenTimeBonus(report);
+        } else if (!completed && isLoadedPrimaVista()
+                && currentScreen == Screen.PRACTICE) {
+            stopTimeBonusTimer();
+            setNodeVisible(timeBonusBox, true);
+            resetTimeBonusDisplay();
+        } else {
+            hideTimeBonus();
+        }
+
         setRunControlsDisabled(false);
         updateMetronomeMenuState();
 
@@ -1764,19 +1864,23 @@ public class Main extends Application {
                 : wasArmed ? "First-note start cancelled" : "Play-through stopped";
         statusLabel.setText(stopMessage);
 
+        TakeRecorder.Take completedTake = null;
         if (takeRecorder != null && takeRecorder.isRecording()) {
-            if (wasArmed) {
-                takeRecorder.cancelTake();
+            if (completed && !wasArmed) {
+                completedTake = takeRecorder.stopTake();
             } else {
-                Path take = stopRecordingTake();
-                if (take != null) {
-                    statusLabel.setText(completed
-                            ? completionText + " \u00B7 Take saved to " + take
-                            : "Take saved to " + take);
-                }
+                takeRecorder.cancelTake();
             }
         }
-        updateRecordingUi();
+        if (completed && report != null) {
+            if (report.maxScore() > 0) {
+                statusLabel.setText(String.format("%s \u00B7 %.0f / %.0f",
+                        completionText, report.score(), report.maxScore()));
+            }
+            showSummary(report, completedTake);
+        } else if (completedTake != null) {
+            completedTake.delete();
+        }
         if (progressDirty) {
             saveSettings();
             progressDirty = false;

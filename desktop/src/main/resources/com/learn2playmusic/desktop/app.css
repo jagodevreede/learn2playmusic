@@ -378,13 +378,6 @@
     -fx-effect: none;
 }
 
-.rec-indicator {
-    -fx-text-fill: #ef6b6b;
-    -fx-font-size: 12px;
-    -fx-font-weight: bold;
-    -fx-padding: 0 0 0 4;
-}
-
 .secondary-button {
     -fx-background-color: rgba(255, 246, 231, 0.10);
     -fx-background-radius: 10;
@@ -543,6 +536,34 @@
     -fx-font-size: 15px;
 }
 
+.time-bonus-label {
+    -fx-text-fill: #e0c48a;
+    -fx-font-family: "Menlo", "Courier New", monospace;
+    -fx-font-size: 10px;
+    -fx-font-weight: bold;
+}
+
+.time-bonus-bar {
+    -fx-pref-width: 190;
+    -fx-pref-height: 7;
+    -fx-min-height: 7;
+    -fx-max-height: 7;
+    -fx-padding: 0;
+}
+
+.time-bonus-bar .track {
+    -fx-background-color: rgba(255, 246, 231, 0.16);
+    -fx-background-radius: 99;
+    -fx-border-color: transparent;
+}
+
+.time-bonus-bar .bar {
+    -fx-background-color: linear-gradient(to right, #4fd38f, #d7b878);
+    -fx-background-insets: 0;
+    -fx-background-radius: 99;
+    -fx-padding: 0;
+}
+
 .meter-bar-on {
     -fx-background-color: #4fd38f;
     -fx-background-radius: 2;
@@ -570,23 +591,98 @@
     -fx-background-color: rgba(255, 236, 196, 0.12);
 }
 
-.record-toggle-button {
-    -fx-background-color: transparent;
-    -fx-background-radius: 8;
-    -fx-padding: 4;
-    -fx-cursor: hand;
+/* ---------- Completion summary ---------- */
+
+.summary-overlay {
+    -fx-background-color: rgba(8, 6, 5, 0.80);
+    -fx-padding: 28;
 }
 
-.record-toggle-button:hover {
-    -fx-background-color: rgba(255, 236, 196, 0.12);
+.summary-card {
+    -fx-background-color: linear-gradient(to bottom, rgba(34, 27, 20, 0.98), rgba(20, 16, 12, 0.98));
+    -fx-background-radius: 16;
+    -fx-border-color: rgba(255, 236, 196, 0.30);
+    -fx-border-radius: 16;
+    -fx-border-width: 1;
+    -fx-padding: 22 28 24 28;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.65), 28, 0.2, 0, 10);
 }
 
-.record-toggle-button:recording {
-    -fx-background-color: rgba(239, 107, 107, 0.20);
+.summary-kicker {
+    -fx-text-fill: #d7b878;
+    -fx-font-family: "Menlo", "Courier New", monospace;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
 }
 
-.record-toggle-button:recording:hover {
-    -fx-background-color: rgba(239, 107, 107, 0.30);
+.summary-title {
+    -fx-text-fill: #fff7e8;
+    -fx-font-size: 27px;
+    -fx-font-weight: bold;
+}
+
+.summary-score {
+    -fx-text-fill: #a9e6c4;
+    -fx-font-family: "Menlo", "Courier New", monospace;
+    -fx-font-size: 28px;
+    -fx-font-weight: bold;
+    -fx-padding: 3 0 4 0;
+}
+
+.summary-stat {
+    -fx-text-fill: #f0e3cc;
+    -fx-font-family: "Menlo", "Courier New", monospace;
+    -fx-font-size: 13px;
+}
+
+.summary-breakdown {
+    -fx-text-fill: #e0c48a;
+    -fx-font-family: "Menlo", "Courier New", monospace;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+}
+
+.summary-hint {
+    -fx-text-fill: rgba(255, 245, 228, 0.68);
+    -fx-font-family: "Menlo", "Courier New", monospace;
+    -fx-font-size: 11px;
+    -fx-padding: 0 0 4 0;
+}
+
+.summary-status {
+    -fx-text-fill: #a9e6c4;
+    -fx-font-family: "Menlo", "Courier New", monospace;
+    -fx-font-size: 11px;
+    -fx-padding: 4 0 0 0;
+}
+
+.summary-status.error {
+    -fx-text-fill: #ef6b6b;
+}
+
+.summary-details {
+    -fx-background-color: #17130f;
+    -fx-control-inner-background: #17130f;
+    -fx-background-radius: 10;
+    -fx-border-color: rgba(255, 236, 196, 0.18);
+    -fx-border-radius: 10;
+    -fx-border-width: 1;
+    -fx-text-fill: #f0e3cc;
+    -fx-font-family: "Menlo", "Courier New", monospace;
+    -fx-font-size: 11px;
+    -fx-highlight-fill: #2bb673;
+    -fx-highlight-text-fill: #ffffff;
+}
+
+.summary-details .content {
+    -fx-background-color: #17130f;
+    -fx-background-radius: 10;
+    -fx-padding: 10;
+}
+
+.summary-details .scroll-pane,
+.summary-details .scroll-pane .viewport {
+    -fx-background-color: #17130f;
 }
 
 

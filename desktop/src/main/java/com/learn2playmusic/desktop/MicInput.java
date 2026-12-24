@@ -74,6 +74,7 @@ public class MicInput {
 
     private volatile int unpitchedFrames = 0;
     private volatile boolean silenceNotified = true;
+    private volatile long lastPitchedTimestampNs = 0;
 
     /** Callback interface for when pitch is detected */
     public interface PitchListener {
@@ -85,6 +86,14 @@ public class MicInput {
          *                    directly comparable with {@link PlaybackClock}
          */
         void onPitchDetected(double frequencyHz, double confidence, long timestampNs);
+
+        /**
+         * Called once when a sounding pitch ends (release, unpitched frames, or
+         * falling below the level cutoff). {@code timestampNs} is the timestamp
+         * of the last pitched frame, in the same monotonic base as
+         * {@link #onPitchDetected}.
+         */
+        default void onPitchReleased(long timestampNs) { }
 
         /** Called when audio is silent for a period (no pitched frames). */
         void onSilence();
@@ -169,6 +178,7 @@ public class MicInput {
         if (running.get()) return;
         unpitchedFrames = 0;
         silenceNotified = true;
+        lastPitchedTimestampNs = 0;
         currentPeakDbfs = -96.0;
         pitchDurationGate.reset();
 
@@ -200,6 +210,7 @@ public class MicInput {
                         if (!released.isEmpty()) {
                             silenceNotified = false;
                             for (PitchDurationGate.PitchSample sample : released) {
+                                lastPitchedTimestampNs = sample.timestampNs();
                                 for (PitchListener listener : listeners) {
                                     listener.onPitchDetected(sample.frequencyHz(),
                                             sample.confidence(), sample.timestampNs());
@@ -210,7 +221,11 @@ public class MicInput {
                         pitchDurationGate.onUnpitchedFrame();
                         if (++unpitchedFrames >= SILENCE_FRAMES && !silenceNotified) {
                             silenceNotified = true;
+                            long releaseNs = lastPitchedTimestampNs;
                             pitchDurationGate.reset();
+                            for (PitchListener listener : listeners) {
+                                listener.onPitchReleased(releaseNs);
+                            }
                             for (PitchListener listener : listeners) {
                                 listener.onSilence();
                             }

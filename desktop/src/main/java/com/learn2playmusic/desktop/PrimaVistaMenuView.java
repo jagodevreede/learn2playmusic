@@ -4,6 +4,8 @@ import com.learn2playmusic.core.exercise.Exercise;
 import com.learn2playmusic.core.exercise.PrimaVistaGenerator;
 import com.learn2playmusic.core.exercise.PrimaVistaLevel;
 import com.learn2playmusic.core.exercise.PrimaVistaRange;
+import com.learn2playmusic.core.scoring.Difficulty;
+import com.learn2playmusic.core.scoring.ScoringEngine;
 
 import javafx.application.Platform;
 import javafx.geometry.Pos;
@@ -381,15 +383,17 @@ public final class PrimaVistaMenuView extends StackPane {
         if (progress <= 0) {
             previewProgress.setText("Not started yet \u2014 press Enter to play this level");
         } else if (progress >= 100) {
-            previewProgress.setText("Completed \u2014 all "
-                    + PrimaVistaGenerator.MEASURE_COUNT + " measures reached");
+            previewProgress.setText("Completed \u2014 best score 100% of maximum (max "
+                    + primaVistaMaxScore() + " points)");
         } else {
-            int reached = Math.max(1, (int) Math.round(
-                    PrimaVistaGenerator.MEASURE_COUNT * progress / 100.0));
-            previewProgress.setText("Best progress " + progress + "% \u00B7 "
-                    + reached + " of " + PrimaVistaGenerator.MEASURE_COUNT
-                    + " measures reached");
+            previewProgress.setText("Best score " + progress + "% of maximum (max "
+                    + primaVistaMaxScore() + " points)");
         }
+    }
+
+    private static long primaVistaMaxScore() {
+        return Math.round(ScoringEngine.maxScore(Difficulty.EASY,
+                PrimaVistaGenerator.TOTAL_NOTES)) + PrimaVistaTimeBonus.MAX_BONUS;
     }
 
     // ----------------------------------------------------------------------

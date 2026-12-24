@@ -1,200 +1,115 @@
 package com.learn2playmusic.desktop;
 
 import java.io.IOException;
-import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Locale;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
- * Records one MP3 per play-through run. Samples are streamed from the shared
- * mic dispatcher into a temporary WAV; on Stop the WAV is encoded to MP3 in the
- * background and written to the session folder as {@code <base>-N.mp3}, or
- * {@code <base>-N-score-P.mp3} when the run's score points are supplied.
- *
- * <p>The take number starts at 1 and increments for every run, also taking
- * files from earlier sessions into account so existing takes are never
- * overwritten.
+ * Stages a scored run's microphone audio into a private temporary WAV. There is
+ * no recording UI and no saved take: the summary's Export button encodes the
+ * staged WAV to MP3 on demand, and the WAV is deleted when the summary closes
+ * (or when a run is cancelled/stopped without completing).
  */
 public final class TakeRecorder {
 
     private final MicInput mic;
-    private final Path outputDir;
-    private final String baseName;
-    private final Pattern takePattern;
-    private final ExecutorService encoder = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "take-encoder");
-        t.setDaemon(true);
-        return t;
-    });
-
-    private int lastTakeNumber;
     private Path activeWav;
-    private String activeFileName;
     private long startedNs;
     private long trimLeadNs;
-    private Future<?> lastEncoding;
 
-    public TakeRecorder(MicInput mic, Path outputDir, String scoreTitle) throws IOException {
+    public TakeRecorder(MicInput mic) {
+        if (mic == null) throw new IllegalArgumentException("Mic is required");
         this.mic = mic;
-        this.outputDir = outputDir.toAbsolutePath().normalize();
-        this.baseName = sanitize(scoreTitle);
-        this.takePattern = Pattern.compile(
-                Pattern.quote(baseName) + "-(\\d+)(?:-score-\\d+)?\\.mp3");
-        Files.createDirectories(this.outputDir);
-        this.lastTakeNumber = highestExistingTake();
     }
 
-    /** Start capturing a take; returns the MP3 file name it will be saved as. */
-    public synchronized String startTake() throws IOException {
-        if (activeWav != null) throw new IllegalStateException("A take is already in progress");
-        Path wav = Files.createTempFile("learn2playmusic-take-", ".wav");
+    /** Start staging the current run's raw microphone audio. */
+    public synchronized void startTake() throws IOException {
+        if (activeWav != null) throw new IllegalStateException("A run is already being staged");
+        Path wav = Files.createTempFile("learn2playmusic-run-", ".wav");
         try {
             mic.startRecording(wav);
         } catch (RuntimeException ex) {
-            Files.deleteIfExists(wav);
+            try {
+                Files.deleteIfExists(wav);
+            } catch (IOException ignored) {
+                // Best-effort cleanup of the temp file.
+            }
             throw ex;
         }
         activeWav = wav;
-        activeFileName = baseName + "-" + (++lastTakeNumber) + ".mp3";
         startedNs = System.nanoTime();
         trimLeadNs = 0;
-        return activeFileName;
     }
 
-    /** Monotonic time at which the current take was staged. */
+    /** Monotonic time at which the current run started being staged. */
     public synchronized long getStartedNs() {
         return startedNs;
     }
 
     /**
-     * Tell the encoder how much leading silence to drop. The caller already
-     * subtracted a small pre-roll so the note attack is preserved.
+     * Drop leading silence before encoding. The caller already subtracts a
+     * small pre-roll so the triggering note's attack is preserved.
      */
     public synchronized void setTrimLeadNs(long trimLeadNs) {
-        this.trimLeadNs = Math.max(0, trimLeadNs);
+        if (activeWav != null) this.trimLeadNs = Math.max(0L, trimLeadNs);
     }
 
-    /** Discard a take that was armed but never triggered (no MP3 is written). */
+    /** Discard the staged audio (cancelled armed run, manual stop, navigation). */
     public synchronized void cancelTake() {
         if (activeWav == null) return;
         Path wav = mic.stopRecording();
+        if (wav == null) wav = activeWav;
         activeWav = null;
-        activeFileName = null;
         trimLeadNs = 0;
-        if (lastTakeNumber > 0) lastTakeNumber--;  // keep take numbers contiguous
-        if (wav != null) {
-            try {
-                Files.deleteIfExists(wav);
-            } catch (IOException ignored) {
-                // A leftover temp WAV is harmless.
-            }
+        try {
+            Files.deleteIfExists(wav);
+        } catch (IOException ignored) {
+            // A leftover temp WAV is harmless.
         }
     }
 
     /**
-     * Finish the active take and queue its MP3 conversion.
-     *
-     * @return the final MP3 path, or {@code null} when no take was active
+     * Stop staging and retain the temporary WAV for the completion summary's
+     * Export button. The caller owns the returned file and must delete it.
      */
-    public synchronized Path stopTake() {
-        return finishTake(null);
-    }
-
-    /**
-     * Finish the active take, appending the run's score (rounded points, as
-     * shown in the UI) to the file name: {@code <base>-N-score-P.mp3}.
-     *
-     * @return the final MP3 path, or {@code null} when no take was active
-     */
-    public synchronized Path stopTake(double score) {
-        return finishTake(score);
-    }
-
-    private Path finishTake(Double score) {
+    public synchronized Take stopTake() {
         if (activeWav == null) return null;
-        Path wav = mic.stopRecording();
-        String finalName = activeFileName;
-        if (score != null) {
-            long points = Math.max(0, Math.round(score));
-            String stem = activeFileName.substring(
-                    0, activeFileName.length() - ".mp3".length());
-            finalName = stem + "-score-" + points + ".mp3";
-        }
-        Path target = outputDir.resolve(finalName);
+        Path expected = activeWav;
         activeWav = null;
-        activeFileName = null;
+        Path recorded = mic.stopRecording();
+        if (recorded == null) recorded = expected;
         long trim = trimLeadNs;
         trimLeadNs = 0;
-        if (wav == null) return target;
-        lastEncoding = encoder.submit(() -> encodeAndClean(wav, target, trim));
-        return target;
+        return new Take(recorded, trim);
     }
 
     public synchronized boolean isRecording() {
         return activeWav != null;
     }
 
-    public Path getOutputDir() {
-        return outputDir;
-    }
+    /** A completed run's temporary WAV; delete it once the summary is closed. */
+    public static final class Take {
+        private final Path wav;
+        private final long trimLeadNs;
+        private boolean deleted;
 
-    /** Wait for queued conversions (used on shutdown so no take is truncated). */
-    public void awaitIdle() {
-        Future<?> pending;
-        synchronized (this) {
-            pending = lastEncoding;
+        Take(Path wav, long trimLeadNs) {
+            this.wav = wav;
+            this.trimLeadNs = trimLeadNs;
         }
-        if (pending == null) return;
-        try {
-            pending.get(30, TimeUnit.SECONDS);
-        } catch (Exception ex) {
-            System.err.println("Timed out finishing recording: " + ex.getMessage());
-        }
-    }
 
-    private void encodeAndClean(Path wav, Path target, long trimLeadNs) {
-        try {
-            Mp3Converter.encode(wav, target, trimLeadNs);
-            System.out.println("Saved take to " + target);
-        } catch (Exception ex) {
-            System.err.println("Could not encode take " + target + ": " + ex.getMessage());
-        } finally {
+        public Path wav() { return wav; }
+        public long trimLeadNs() { return trimLeadNs; }
+
+        /** Delete the temporary WAV; safe to call more than once. */
+        public synchronized void delete() {
+            if (deleted) return;
+            deleted = true;
             try {
                 Files.deleteIfExists(wav);
             } catch (IOException ignored) {
-                // A leftover temp WAV is harmless.
+                // Best-effort cleanup of the temp file.
             }
         }
-    }
-
-    private int highestExistingTake() {
-        int max = 0;
-        try (DirectoryStream<Path> files = Files.newDirectoryStream(outputDir, "*.mp3")) {
-            for (Path path : files) {
-                Matcher m = takePattern.matcher(path.getFileName().toString());
-                if (m.matches()) {
-                    max = Math.max(max, Integer.parseInt(m.group(1)));
-                }
-            }
-        } catch (IOException | NumberFormatException ex) {
-            // A fresh / unreadable folder simply starts at take 1.
-        }
-        return max;
-    }
-
-    /** Turn a score title into a safe file-name stem. */
-    public static String sanitize(String title) {
-        if (title == null || title.isBlank()) return "recording";
-        String cleaned = title.replaceAll("[^\\p{L}\\p{N}]+", "-")
-                .replaceAll("^-+|-+$", "");
-        if (cleaned.isEmpty()) return "recording";
-        return cleaned.toLowerCase(Locale.ROOT);
     }
 }

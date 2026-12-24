@@ -12,6 +12,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PitchProcessorListenerTest {
 
@@ -19,6 +21,7 @@ class PitchProcessorListenerTest {
     private static final double D3_HZ = 146.832;
     private static final double C3_HZ = 130.813;
     private static final double D4_HZ = 293.665;
+    private static final double A3_HZ = 220.0;
 
     /** Collects the listener callbacks each test cares about. */
     private static final class RecordingCallback implements PitchProcessorListener.UiCallback {
@@ -142,7 +145,7 @@ class PitchProcessorListenerTest {
     }
 
     @Test
-    void performanceCompletesAfterTheLastNote() {
+    void performanceCompletesAfterTheLastNoteIsReleased() {
         PitchProcessorListener listener = listenerWithNotes(
                 new int[]{50, 48}, new double[]{D3_HZ, C3_HZ});
         listener.setDifficulty(Difficulty.EASY);
@@ -155,7 +158,15 @@ class PitchProcessorListenerTest {
 
         feedStable(listener, C3_HZ, 300);
         assertEquals(2, callback.results.get());
-        assertEquals(1, callback.completions.get(), "last note completes the exercise once");
+        assertEquals(0, callback.completions.get(),
+                "completion waits for the final note's release so its duration is known");
+
+        listener.onPitchReleased(525_000_000L);
+        assertEquals(1, callback.completions.get(), "release completes the exercise once");
+        PerformanceReport report = listener.getReport();
+        assertEquals(2, report.notes().size());
+        assertEquals(300, report.notes().get(0).playedDurationMs(), "legato C ended the D note");
+        assertEquals(225, report.notes().get(1).playedDurationMs(), "final C held 225 ms");
 
         listener.onSilence();
         feedStable(listener, D3_HZ, 600);
@@ -166,7 +177,104 @@ class PitchProcessorListenerTest {
         feedStable(listener, D3_HZ, 900);
         feedStable(listener, C3_HZ, 1200);
         assertEquals(4, callback.results.get());
+        assertEquals(1, callback.completions.get(), "the new run still awaits its final release");
+        listener.onPitchReleased(1_400_000_000L);
         assertEquals(2, callback.completions.get(), "a new run can complete again");
+    }
+
+    @Test
+    void reportRecordsPitchErrorsTimingAndNoteDurations() {
+        // Score: D3 then C3, quarter notes at 120 BPM (500 ms per note).
+        PitchProcessorListener listener = listenerWithNotes(
+                new int[]{50, 48}, new double[]{D3_HZ, C3_HZ});
+        PlaybackClock clock = new PlaybackClock();
+        clock.configure(120.0, 0);
+        clock.markBeatOneIfUnset(0L);
+        listener.attachClock(clock);
+        listener.setTempoBpm(120.0);
+        listener.setDifficulty(Difficulty.HARD);
+        RecordingCallback callback = new RecordingCallback();
+        listener.setUiCallback(callback);
+
+        feedStable(listener, D3_HZ, 0);          // correct, on time
+        feedStable(listener, A3_HZ, 600);        // wrong pitch, 100 ms late
+        listener.onPitchReleased(900_000_000L);  // held 300 ms
+
+        PerformanceReport report = listener.getReport();
+        assertEquals(1, report.goodNoteCount());
+        assertEquals(1, report.wrongNoteCount());
+        assertEquals(1, report.pitchErrorCount());
+        assertEquals(0, report.timingErrorCount(), "100 ms late is within Hard's 150 ms max");
+        assertEquals(500, report.notes().get(0).expectedDurationMs());
+        assertEquals(600, report.notes().get(0).playedDurationMs());
+        assertEquals(900, report.totalPlayedMs());
+
+        PerformanceReport.NoteResult wrong = report.notes().get(1);
+        assertFalse(wrong.correct());
+        assertFalse(wrong.pitchCorrect());
+        assertTrue(wrong.timingJudged());
+        assertTrue(wrong.timingCorrect());
+        assertEquals(100, wrong.timingMsDeviation());
+        assertEquals(300, wrong.playedDurationMs());
+        assertTrue(report.detailsText().contains("WRONG PITCH"));
+        assertTrue(report.detailsText().contains("expected 500 ms, played 600 ms"));
+        assertTrue(report.detailsText().contains("Good notes: 1"));
+        assertTrue(report.detailsText().contains("Wrong notes: 1"));
+    }
+
+    @Test
+    void elapsedTimeStartsAtFirstOnsetAndFreezesAtFinalRelease() {
+        PitchProcessorListener listener = listenerWithOneNote();
+        listener.setDifficulty(Difficulty.EASY);
+        RecordingCallback callback = new RecordingCallback();
+        listener.setUiCallback(callback);
+
+        assertEquals(0L, listener.getElapsedPlayedMs(2_000_000_000L),
+                "no bonus timer before the first note");
+        feedStable(listener, C4_HZ, 1000);  // onset timestamp = 1000 ms
+        assertEquals(250L, listener.getElapsedPlayedMs(1_250_000_000L));
+        listener.onPitchReleased(1_500_000_000L);
+        assertEquals(500L, listener.getElapsedPlayedMs(9_000_000_000L),
+                "time is frozen after the final note's release");
+    }
+
+    @Test
+    void easyReportMeasuresDurationButDoesNotJudgeTiming() {
+        PitchProcessorListener listener = listenerWithOneNote();
+        listener.setDifficulty(Difficulty.EASY);
+        RecordingCallback callback = new RecordingCallback();
+        listener.setUiCallback(callback);
+
+        feedStable(listener, C4_HZ, 0);
+        listener.onPitchReleased(250_000_000L);
+
+        PerformanceReport report = listener.getReport();
+        assertEquals(1, report.goodNoteCount());
+        assertEquals(0, report.timingErrorCount());
+        assertFalse(report.notes().get(0).timingJudged());
+        assertEquals(250, report.notes().get(0).playedDurationMs());
+        assertTrue(report.detailsText().contains("not judged (Easy"));
+    }
+
+    @Test
+    void reportUsesTitleTempoAndMeasure() {
+        PitchProcessorListener listener = listenerWithNotes(
+                new int[]{50, 48}, new double[]{D3_HZ, C3_HZ});
+        listener.setTitle("Sight reading");
+        listener.setTempoBpm(60.0);
+        listener.setDifficulty(Difficulty.EASY);
+        RecordingCallback callback = new RecordingCallback();
+        listener.setUiCallback(callback);
+        feedStable(listener, D3_HZ, 0);
+        feedStable(listener, C3_HZ, 500);
+        listener.onPitchReleased(800_000_000L);
+
+        PerformanceReport report = listener.getReport();
+        assertEquals("Sight reading", report.title());
+        assertEquals(60.0, report.tempoBpm());
+        assertEquals(1, report.notes().get(0).measureNumber());
+        assertEquals(1000, report.notes().get(0).expectedDurationMs());
+        assertTrue(report.detailsText().contains("Sight reading"));
     }
 
     @Test

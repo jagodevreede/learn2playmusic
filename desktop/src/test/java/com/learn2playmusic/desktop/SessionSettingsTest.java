@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -28,8 +29,6 @@ class SessionSettingsTest {
         assertEquals(440.0, s.getReferencePitchHz());
         assertTrue(s.isFitWidth());
         assertTrue(s.isRemember());
-        assertFalse(s.isRecord());
-        assertEquals("", s.getRecordDir());
         assertEquals(0.0, s.getMicGainDb());
         assertEquals(TransposingInstrument.BARITONE_SAX, s.getTunerInstrument());
         assertEquals(SessionSettings.NOTE_CUTOFF_DEFAULT_DB, s.getNoteCutoffDb());
@@ -46,8 +45,6 @@ class SessionSettingsTest {
         s.applyValue(SessionSettings.KEY_DIFFICULTY, "hard");
         s.applyValue(SessionSettings.KEY_REF_PITCH, "442");
         s.applyValue(SessionSettings.KEY_ZOOM, "180");
-        s.applyValue(SessionSettings.KEY_RECORD, "true");
-        s.applyValue(SessionSettings.KEY_RECORD_DIR, "/tmp/takes");
         s.applyValue(SessionSettings.KEY_MIC_GAIN, "-9");
         s.applyValue(SessionSettings.KEY_NOTE_CUTOFF, "-34.5");
         s.applyValue(SessionSettings.KEY_TUNER_INSTRUMENT, "tenor-sax");
@@ -64,8 +61,6 @@ class SessionSettingsTest {
         assertEquals(442.0, loaded.getReferencePitchHz());
         assertFalse(loaded.isFitWidth());
         assertEquals(180, loaded.getZoomPercent());
-        assertTrue(loaded.isRecord());
-        assertEquals("/tmp/takes", loaded.getRecordDir());
         assertEquals(-9.0, loaded.getMicGainDb());
         assertEquals(-34.5, loaded.getNoteCutoffDb());
         assertEquals(TransposingInstrument.TENOR_SAX, loaded.getTunerInstrument());
@@ -145,8 +140,6 @@ class SessionSettingsTest {
         s.applyValue(SessionSettings.KEY_ZOOM, "180");
         s.applyValue(SessionSettings.KEY_FEEDBACK, "false");
         s.applyValue(SessionSettings.KEY_REMEMBER, "false");
-        s.applyValue(SessionSettings.KEY_RECORD, "true");
-        s.applyValue(SessionSettings.KEY_RECORD_DIR, "/tmp/takes");
         s.applyValue(SessionSettings.KEY_MIC_GAIN, "-9");
         s.applyValue(SessionSettings.KEY_NOTE_CUTOFF, "-36");
         s.applyValue(SessionSettings.KEY_TUNER_INSTRUMENT, "alto-sax");
@@ -171,8 +164,6 @@ class SessionSettingsTest {
         assertEquals(defaults.getZoomPercent(), s.getZoomPercent());
         assertEquals(defaults.isShowFeedback(), s.isShowFeedback());
         assertEquals(defaults.isRemember(), s.isRemember());
-        assertEquals(defaults.isRecord(), s.isRecord());
-        assertEquals(defaults.getRecordDir(), s.getRecordDir());
         assertEquals(defaults.getMicGainDb(), s.getMicGainDb());
         assertEquals(defaults.getNoteCutoffDb(), s.getNoteCutoffDb());
         assertEquals(TransposingInstrument.BARITONE_SAX, s.getTunerInstrument());
@@ -266,19 +257,32 @@ class SessionSettingsTest {
     }
 
     @Test
-    void recordCliOverridesAreOneOff() throws IOException {
-        Path file = tempDir.resolve("settings.properties");
-        SessionSettings.defaults().save(file);
+    void oldPrimaVistaProgressFromEarlierVersionsIsClearedOnceThenNewPercentPersists() throws IOException {
+        Path file = tempDir.resolve("legacy.properties");
+        // Version 2 stored Prima Vista progress as % of the note-only 320 max.
+        // It cannot be compared to the current 420-point total (with time bonus).
+        Files.writeString(file,
+                "progress-version=2\n"
+                        + "exercise-progress=prima-vista/whole=78|scales/c-major=60\n");
 
-        SessionSettings s = SessionSettings.load(file);
-        s.applyValue(SessionSettings.KEY_RECORD, "true");
-        s.applyValue(SessionSettings.KEY_RECORD_DIR, "/tmp/cli-takes");
-        s.markCliOverride(SessionSettings.KEY_RECORD);
-        s.markCliOverride(SessionSettings.KEY_RECORD_DIR);
-        s.save(file);
+        SessionSettings migrated = SessionSettings.load(file);
+        assertEquals(0, migrated.getExerciseProgressPercent("prima-vista/whole"));
+        assertEquals(60, migrated.getExerciseProgressPercent("scales/c-major"));
+
+        migrated.recordExerciseProgress("prima-vista/whole", 0.42);
+        migrated.save(file);
 
         SessionSettings reloaded = SessionSettings.load(file);
-        assertFalse(reloaded.isRecord());
-        assertEquals("", reloaded.getRecordDir());
+        assertEquals(42, reloaded.getExerciseProgressPercent("prima-vista/whole"));
+        assertEquals(60, reloaded.getExerciseProgressPercent("scales/c-major"));
+    }
+
+    @Test
+    void legacyRecordingSettingsAreIgnored() throws IOException {
+        Path file = tempDir.resolve("legacy-record.properties");
+        Files.writeString(file, "record=true\nrecord-dir=/tmp/takes\n");
+        SessionSettings loaded = SessionSettings.load(file);
+        assertEquals(SessionSettings.defaults().getMode(), loaded.getMode());
+        assertFalse(loaded.hasAnyCliOverride());
     }
 }

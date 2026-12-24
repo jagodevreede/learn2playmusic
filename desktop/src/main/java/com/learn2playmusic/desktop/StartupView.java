@@ -54,8 +54,6 @@ public final class StartupView extends VBox {
     private final CheckBox startClickBox = checkBox("Start click track");
     private final CheckBox feedbackBox = checkBox("Note feedback colours");
     private final CheckBox rememberBox = checkBox("Remember these settings");
-    private final CheckBox recordBox = checkBox("Record each play-through (MP3)");
-    private final Label recordDirLabel = label("(asks when the session starts)", "settings-label");
     private final ChoiceBox<String> tempoBox = new ChoiceBox<>();
     private final ChoiceBox<Metronome.Sound> soundBox = new ChoiceBox<>();
     private final ChoiceBox<String> countInBox = new ChoiceBox<>();
@@ -222,10 +220,8 @@ public final class StartupView extends VBox {
         card.getChildren().addAll(
                 namedRow("Reference pitch", new HBox(8, refPitchValue,
                         tagLabel(SessionSettings.KEY_REF_PITCH))),
-                namedRow("Recording", new HBox(8, recordBox,
-                        tagLabel(SessionSettings.KEY_RECORD))),
-                namedRow("Save takes to", new HBox(8, recordDirLabel,
-                        tagLabel(SessionSettings.KEY_RECORD_DIR))));
+                label("Audio for scored runs is staged temporarily; export MP3/MusicXML from the completion summary.",
+                        "hint-label"));
         return card;
     }
 
@@ -312,7 +308,6 @@ public final class StartupView extends VBox {
             bindCheckBox(startClickBox, SessionSettings.KEY_START_CLICK);
             bindCheckBox(feedbackBox, SessionSettings.KEY_FEEDBACK);
             bindCheckBox(rememberBox, SessionSettings.KEY_REMEMBER);
-            bindCheckBox(recordBox, SessionSettings.KEY_RECORD);
         } finally {
             refreshing = false;
         }
@@ -348,8 +343,6 @@ public final class StartupView extends VBox {
             startClickBox.setSelected(settings.isStartClick());
             feedbackBox.setSelected(settings.isShowFeedback());
             rememberBox.setSelected(settings.isRemember());
-            recordBox.setSelected(settings.isRecord());
-            setRecordDir(settings.getRecordDir());
             updateBackButton();
 
             String bpm = UiFormatting.trimNumber(settings.getManualBpm());
@@ -373,12 +366,6 @@ public final class StartupView extends VBox {
 
     public void setStatus(String text) {
         statusLabel.setText(text);
-    }
-
-    /** Update the folder shown on the setup screen after a session chooser. */
-    public void setRecordDir(String dir) {
-        recordDirLabel.setText(dir == null || dir.isBlank()
-                ? "(asks when the session starts)" : dir);
     }
 
     // ----------------------------------------------------------------------

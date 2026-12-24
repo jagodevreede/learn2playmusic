@@ -9,7 +9,9 @@ import com.learn2playmusic.core.scoring.ScoringEngine;
 import com.learn2playmusic.core.scoring.ScoredNote;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -27,6 +29,11 @@ import java.util.concurrent.atomic.AtomicInteger;
  * exactly an octave away from the last accepted note is also ignored (YIN
  * frequently flips to the octave mid-note when the fundamental is weak),
  * unless that octave pitch is the next expected note.
+ * <p>
+ * Completion waits for the final note to end (release/silence or a following
+ * onset) so its held duration can be reported. The resulting
+ * {@link PerformanceReport} records per-note durations, pitch/timing errors and
+ * the reason each note was or was not accepted.
  */
 public class PitchProcessorListener implements MicInput.PitchListener {
 
@@ -43,7 +50,7 @@ public class PitchProcessorListener implements MicInput.PitchListener {
         /** Fired when a new performance starts so old note colors can be cleared. */
         default void onPerformanceReset() { }
 
-        /** Fired once, on the mic thread, after the last expected note is judged. */
+        /** Fired once, on the mic thread, after the last expected note has ended. */
         default void onPerformanceComplete() { }
 
         /**
@@ -72,9 +79,67 @@ public class PitchProcessorListener implements MicInput.PitchListener {
     /** A gap between pitched frames larger than this abandons the current candidate. */
     private static final long MAX_CANDIDATE_GAP_NS = 100_000_000L;
 
+    /** One accepted note while its held duration is still being tracked. */
+    private static final class PendingNote {
+        final int noteNumber;
+        final int measureNumber;
+        final int expectedMidi;
+        final int detectedMidi;
+        final double expectedFrequencyHz;
+        final double detectedFrequencyHz;
+        final int pitchCentsDeviation;
+        final int timingMsDeviation;
+        final int detectedAtMs;
+        final int expectedDurationMs;
+        final boolean correct;
+        final boolean pitchCorrect;
+        final boolean timingCorrect;
+        final boolean timingJudged;
+        final double quality;
+        final long onsetNs;
+        long releaseNs = -1L;
+
+        PendingNote(int noteNumber, int measureNumber, Note expected,
+                    double detectedFrequencyHz, int detectedMidi,
+                    int pitchCentsDeviation, int timingMsDeviation, int detectedAtMs,
+                    int expectedDurationMs, boolean timingJudged, ScoredNote scored,
+                    long onsetNs) {
+            this.noteNumber = noteNumber;
+            this.measureNumber = measureNumber;
+            this.expectedMidi = expected.midiNote;
+            this.detectedMidi = detectedMidi;
+            this.expectedFrequencyHz = expected.frequency;
+            this.detectedFrequencyHz = detectedFrequencyHz;
+            this.pitchCentsDeviation = pitchCentsDeviation;
+            this.timingMsDeviation = timingMsDeviation;
+            this.detectedAtMs = detectedAtMs;
+            this.expectedDurationMs = expectedDurationMs;
+            this.correct = scored.wasCorrect;
+            this.pitchCorrect = scored.wasPitchCorrect;
+            this.timingCorrect = scored.wasTimingCorrect;
+            this.timingJudged = timingJudged;
+            this.quality = scored.quality;
+            this.onsetNs = onsetNs;
+        }
+
+        PerformanceReport.NoteResult toResult() {
+            long playedNs = releaseNs >= onsetNs ? releaseNs - onsetNs : 0L;
+            int playedMs = (int) Math.max(0L, Math.round(playedNs / 1_000_000.0));
+            return new PerformanceReport.NoteResult(
+                    noteNumber, measureNumber, expectedMidi, detectedMidi,
+                    expectedFrequencyHz, detectedFrequencyHz,
+                    pitchCentsDeviation, timingMsDeviation, detectedAtMs,
+                    expectedDurationMs, playedMs,
+                    correct, pitchCorrect, timingCorrect, timingJudged, quality);
+        }
+    }
+
     private final List<Note> expectedNotes = new ArrayList<>();
+    private final Map<Note, Integer> measureByNote = new IdentityHashMap<>();
     private final int divisions;
+    private final double transposeSemitones;
     private final AtomicInteger noteIndex = new AtomicInteger(0);
+    private final List<PendingNote> pendingNotes = new ArrayList<>();
 
     private volatile PlaybackClock clock;
     private volatile long lastAcceptedNs = 0;
@@ -98,11 +163,26 @@ public class PitchProcessorListener implements MicInput.PitchListener {
     private volatile Difficulty difficulty = Difficulty.EASY;
     /** First-note start: watch for one onset, but don't score until it triggers the run. */
     private volatile boolean awaitingFirstNote = false;
-    /** True after the final expected note has been judged; further frames are ignored. */
+    /** True after the final expected note has been judged; further notes are not scored. */
+    private boolean allNotesJudged = false;
+    /** True once the final note's release has been observed; later frames are ignored. */
     private boolean completed = false;
+    private String title;
+    private volatile double tempoBpm;
+    private long lastPitchTimestampNs = 0;
+    private long firstOnsetNs = -1L;
+    private long lastReleaseNs = -1L;
 
     public PitchProcessorListener(Score score) {
         this.divisions = score.getDivisions();
+        this.title = score.getTitle();
+        this.tempoBpm = score.getTempoBpm();
+        this.transposeSemitones = score.getTransposeSemitones();
+        for (int i = 0; i < score.getMeasures().size(); i++) {
+            for (Note note : score.getMeasures().get(i).getNotes()) {
+                measureByNote.put(note, i + 1);
+            }
+        }
         for (Note note : score.getNotes()) {
             // Rests require silence; they are advanced past, never judged.
             if (!note.isRest) {
@@ -119,6 +199,16 @@ public class PitchProcessorListener implements MicInput.PitchListener {
     /** Use the metronome's clock as the single timing reference for this run. */
     public void attachClock(PlaybackClock clock) {
         this.clock = clock;
+    }
+
+    /** Title shown in the completion report (may be a filename fallback). */
+    public void setTitle(String title) {
+        if (title != null && !title.isBlank()) this.title = title;
+    }
+
+    /** Effective session tempo used to report expected note lengths. */
+    public void setTempoBpm(double tempoBpm) {
+        if (Double.isFinite(tempoBpm) && tempoBpm > 0) this.tempoBpm = tempoBpm;
     }
 
     /** Enable/disable scoring (used when switching to the tuner screen). */
@@ -153,7 +243,12 @@ public class PitchProcessorListener implements MicInput.PitchListener {
         this.noteActive = false;
         clearCandidate();
         this.completed = false;
+        this.allNotesJudged = false;
         this.noteIndex.set(0);
+        this.pendingNotes.clear();
+        this.lastPitchTimestampNs = 0L;
+        this.firstOnsetNs = -1L;
+        this.lastReleaseNs = -1L;
         this.tracker = new ScoreTracker(expectedNotes.size(), difficulty);
         if (uiCallback != null) {
             uiCallback.onPerformanceReset();
@@ -164,6 +259,7 @@ public class PitchProcessorListener implements MicInput.PitchListener {
     @Override
     public synchronized void onPitchDetected(double frequencyHz, double confidence, long timestampNs) {
         if (!enabled || completed) return;
+        if (timestampNs > lastPitchTimestampNs) lastPitchTimestampNs = timestampNs;
 
         // Ignore unpitched / low-confidence frames (breath noise, silence).
         // Treat them as a release so the same note can be played again.
@@ -212,11 +308,12 @@ public class PitchProcessorListener implements MicInput.PitchListener {
         // Octave guard: YIN often flips to the octave mid-note when the
         // fundamental is weak. Such a jump from the last accepted note is
         // not a new onset — unless the octave pitch is the next expected
-        // note (a genuine octave leap in the score).
-        if (hasAccepted && lastFrequencyHz > 0
-                && isOctaveJump(medianHz, lastFrequencyHz)
-                && !matchesExpected(medianHz)) {
-            return;
+        // note (a genuine octave leap in the score). While holding the final
+        // note an octave flip must not cut that note's duration short.
+        boolean octaveJump = hasAccepted && lastFrequencyHz > 0
+                && isOctaveJump(medianHz, lastFrequencyHz);
+        if (octaveJump) {
+            if (allNotesJudged || !matchesExpected(medianHz)) return;
         }
 
         // Debounce every accepted onset, correct or not — otherwise holding a
@@ -224,6 +321,14 @@ public class PitchProcessorListener implements MicInput.PitchListener {
         // Compared onset-to-onset, so a too-fast candidate is dropped but a
         // following stable candidate can still be accepted.
         if (hasAccepted && (onsetNs - lastAcceptedNs) < MIN_ONSET_GAP_NS) {
+            return;
+        }
+
+        if (allNotesJudged) {
+            // A legato move after the last expected note ends that note; no
+            // extra notes are scored.
+            finishActiveAt(onsetNs);
+            completePerformance();
             return;
         }
 
@@ -292,6 +397,9 @@ public class PitchProcessorListener implements MicInput.PitchListener {
             return;
         }
 
+        // A new accepted note ends the previous held note.
+        finishActiveAt(timestampNs);
+
         Note expected = expectedNotes.get(idx);
         int midiNote = PitchMath.frequencyToNearestMidi(frequencyHz);
         int expectedMidi = expected.midiNote;
@@ -317,6 +425,15 @@ public class PitchProcessorListener implements MicInput.PitchListener {
 
         ScoredNote scored = ScoringEngine.evaluate(expected, detectedMs, midiNote,
                 pitchCentsDeviation, timingMsDeviation, difficulty);
+        boolean timingJudged = difficulty != Difficulty.EASY && !forceZeroTiming;
+        int expectedDurationMs = expectedDurationMs(expected);
+        int measureNumber = measureByNote.getOrDefault(expected, 0);
+        PendingNote pending = new PendingNote(
+                idx + 1, measureNumber, expected, frequencyHz, midiNote,
+                pitchCentsDeviation, timingMsDeviation, detectedMs,
+                expectedDurationMs, timingJudged, scored, timestampNs);
+        pendingNotes.add(pending);
+        if (firstOnsetNs < 0) firstOnsetNs = timestampNs;
 
         tracker.add(scored);
         lastAcceptedNs = timestampNs;
@@ -324,14 +441,49 @@ public class PitchProcessorListener implements MicInput.PitchListener {
         lastFrequencyHz = frequencyHz;
         noteActive = true;
         int nextIndex = noteIndex.incrementAndGet();
-        boolean finished = nextIndex >= expectedNotes.size();
-        if (finished) completed = true;
+        if (nextIndex >= expectedNotes.size()) {
+            allNotesJudged = true;
+        }
 
         if (uiCallback != null) {
             uiCallback.onNoteResult(idx, scored.wasCorrect, midiNote);
         }
         notifyUi();
-        if (finished && uiCallback != null) {
+        // Completion is reported after the final note ends, so its duration
+        // is known (see onPitchReleased / onSilence).
+    }
+
+    private int expectedDurationMs(Note expected) {
+        double tempo = tempoBpm > 0 ? tempoBpm : 60.0;
+        if (divisions <= 0) return 0;
+        double ms = expected.durationTicks * 60_000.0 / (tempo * divisions);
+        if (!Double.isFinite(ms)) return 0;
+        return (int) Math.max(0L, Math.round(ms));
+    }
+
+    /** Close the currently held note at the given timestamp (idempotent). */
+    private void finishActiveAt(long timestampNs) {
+        if (pendingNotes.isEmpty()) return;
+        PendingNote active = pendingNotes.get(pendingNotes.size() - 1);
+        if (active.releaseNs >= 0) return;
+        long release = Math.max(active.onsetNs, timestampNs);
+        active.releaseNs = release;
+        if (release > lastReleaseNs) lastReleaseNs = release;
+    }
+
+    private void completePerformance() {
+        if (completed || !allNotesJudged) return;
+        // If the caller had no precise release timestamp (e.g. direct test
+        // silence callback), fall back to the last pitch frame we saw.
+        if (!pendingNotes.isEmpty()) {
+            PendingNote active = pendingNotes.get(pendingNotes.size() - 1);
+            if (active.releaseNs < 0) {
+                long fallback = Math.max(active.onsetNs, lastPitchTimestampNs);
+                finishActiveAt(fallback);
+            }
+        }
+        completed = true;
+        if (uiCallback != null) {
             uiCallback.onPerformanceComplete();
         }
     }
@@ -347,22 +499,75 @@ public class PitchProcessorListener implements MicInput.PitchListener {
         }
     }
 
-    /** Running score points for this performance (used in take file names). */
+    /** Running score points for this performance. */
     public synchronized double getScore() {
         return tracker == null ? 0.0 : tracker.getScore();
     }
 
     /** Highest attainable score for this score and difficulty. */
-    public double getMaxScore() {
+    public synchronized double getMaxScore() {
         return tracker == null ? 0.0 : tracker.getMaxScore();
+    }
+
+    /**
+     * Live elapsed playing time from the first accepted onset to now (or to
+     * the final release once the performance completed). 0 before the first note.
+     */
+    public synchronized long getElapsedPlayedMs(long nowNs) {
+        if (firstOnsetNs < 0L) return 0L;
+        long endNs = (completed && lastReleaseNs >= firstOnsetNs)
+                ? lastReleaseNs : Math.max(firstOnsetNs, nowNs);
+        return Math.max(0L, Math.round((endNs - firstOnsetNs) / 1_000_000.0));
+    }
+
+    /** Immutable report of everything judged so far. */
+    public synchronized PerformanceReport getReport() {
+        List<PerformanceReport.NoteResult> results = new ArrayList<>(pendingNotes.size());
+        long durationSum = 0L;
+        for (PendingNote pending : pendingNotes) {
+            results.add(pending.toResult());
+            if (pending.releaseNs >= pending.onsetNs) {
+                durationSum += pending.releaseNs - pending.onsetNs;
+            }
+        }
+        long totalMs;
+        if (firstOnsetNs >= 0 && lastReleaseNs >= firstOnsetNs) {
+            totalMs = Math.round((lastReleaseNs - firstOnsetNs) / 1_000_000.0);
+        } else {
+            totalMs = Math.round(durationSum / 1_000_000.0);
+        }
+        double score = tracker == null ? 0.0 : tracker.getScore();
+        double maxScore = tracker == null ? 0.0 : tracker.getMaxScore();
+        int bestStreak = tracker == null ? 0 : tracker.getMaxStreak();
+        return new PerformanceReport(title, difficulty, transposeSemitones, tempoBpm,
+                score, maxScore, bestStreak, totalMs, results);
+    }
+
+    /**
+     * Mic callback when the current pitched sound ended (unpitched frames or
+     * below cutoff). Closes the held note's measured duration.
+     */
+    @Override
+    public synchronized void onPitchReleased(long timestampNs) {
+        if (!enabled) return;
+        if (!pendingNotes.isEmpty()) {
+            PendingNote active = pendingNotes.get(pendingNotes.size() - 1);
+            if (active.releaseNs < 0) finishActiveAt(timestampNs);
+        }
+        noteActive = false;
+        if (allNotesJudged) completePerformance();
     }
 
     @Override
     public synchronized void onSilence() {
+        if (enabled && noteActive) {
+            finishActiveAt(lastPitchTimestampNs);
+        }
         // A real release: the next onset can be accepted immediately, even if
         // two fast consecutive notes are closer than the debounce window.
         noteActive = false;
         hasAccepted = false;
         clearCandidate();
+        if (enabled && allNotesJudged) completePerformance();
     }
 }

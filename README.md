@@ -5,7 +5,8 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
 
 - **MusicXML Support**: Loads .mxl and .xml files with sheet music rendering
 - **Generated exercise library**: 15 built-in scale, chromatic, arpeggio and octave-jump levels generated from code, grouped into exercise types with numbered level tiles, staff previews and best-progress bars
-- **Prima Vista sight-reading**: a main-menu mode with 4 register tiles (Whole / Lower / Middle / Upper), a player-selectable written range, and fresh random 16-measure Easy rounds (auto-armed on the first note; fixed full-length sheet filled in progressively)
+- **Prima Vista sight-reading**: a main-menu mode with 4 register tiles (Whole / Lower / Middle / Upper), a player-selectable written range, and fresh random 16-measure Easy rounds (auto-armed on the first note; fixed full-length sheet filled in progressively). Progress is the best total score as a percentage of the 420-point maximum (up to 320 note points plus a 100-point time bonus; not measures reached)
+- **Completion summary and export**: after a scored run's final note is released, a summary shows the score breakdown (note score and Prima Vista time bonus), good/wrong notes, pitch/timing errors, total time and note lengths. **Details** opens a per-note expected-vs-played trace with millisecond durations; **Export** saves the run's MP3 and, for Prima Vista, its exact MusicXML
 - **Real-time Pitch Detection**: Uses microphone input with TarsosDSP for saxophone detection
 - **Pitch filtering**: Ignores pitches outside the selected instrument's usual playable range, input below the
   configurable note-level cutoff (default −30 dBFS peak after gain; rejects button presses and breath noise),
@@ -17,7 +18,7 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
 - **Performance Analysis**: Measures timing (±30ms) and pitch (±50 cents) accuracy
 - **Gamification**: Score/streak tracking for motivation
 - **First-note start**: optionally begin a scored run on your first played note instead of pressing Play Through (no count-in)
-- **Recording**: Save each play-through as a numbered MP3 take (mic only)
+- **Temporary audio staging**: scored runs keep a private temporary WAV for on-demand export; there is no recording button, automatic MP3 saving, or saved take file
 
 ## Setup
 - Java 21+ (built and tested with Zulu 25.0.3) and Maven 3.10+
@@ -71,10 +72,16 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
    diatonic step per measure to an octave ceiling; F♯, C♯, B♭ and E♭ unlock at
    measures 9, 11, 13 and 15 respectively, never mixing sharps and flats within
    a measure. Each pitch appears at most twice per measure and consecutive
-   notes never repeat the same staff position. Progress is the furthest
-   measure reached out of 16 (each tile keeps its own best). Pressing the play
-   button again starts a fresh random round; leaving and re-selecting also
-   generates new notes.
+   notes never repeat the same staff position. Progress is the best total score
+   as a percentage of the 420-point maximum: up to 320 note points plus a
+   100-point time bonus (each tile keeps its own best, recorded when a round
+   completes). The 16 bars of 4/4 quarter notes at 72 BPM take **53.333 s**
+   (64 quarter notes); the bonus stays +100 through that ideal time and drains
+   linearly to **0 at twice the ideal (106.667 s)**, measured from the first
+   note's onset to the final note's release. A live bar under the streak in
+   the HUD shows the remaining bonus. Pressing the play button again starts a
+   fresh random round; leaving and re-selecting also generates new notes.
+   Older saved Prima Vista progress is cleared once when the format migrates.
 3. **Session setup** (opened by **Load custom**, or `[ Setup ]` from the play
    screen) configures everything up front:
    - **Score**: the selected generated exercise, a custom MusicXML file, or a
@@ -87,8 +94,8 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
    - **Tempo & click**: auto from score or manual BPM, metronome sound, count-in
      bars (disabled in first-note mode; the saved value is kept for other modes)
    - **Difficulty & judging**: Easy / Medium / Hard
-   - **Audio & hardware / Appearance**: A4 reference pitch, recording folder,
-     feedback colours, "remember these settings"
+   - **Audio & hardware / Appearance**: A4 reference pitch, feedback colours,
+     "remember these settings"
 4. Press `[ ▶ Start session ]`; `[ Open tuner ]` works without a score.
    Settings and exercise best-progress are saved under
    `~/.learn2playmusic/settings.properties` and restored on the next launch.
@@ -97,8 +104,8 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
    **Settings menu** — it is bound to the same settings and changes are saved
    too. The settings menu uses the main menu's practice-room backdrop and warm
    glass styling: arrow selectors for **Tempo**, **Metronome** sound and
-   **Count-in**, plus cards with **Start/Stop Metronome** and **Record each
-   play-through** (press `Esc` or the back button to leave). Difficulty is
+   **Count-in**, plus a card with **Start/Stop Metronome** (press `Esc` or the
+   back button to leave). Difficulty is
    chosen in the main menu and exercise library rather than here. The
    microphone starts automatically for practice and tuner sessions; there is no
    on/off control for it. The play screen reuses the same warm header, sheet
@@ -116,23 +123,32 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
    play the first note of the piece — the click, cursor and scoring begin together
    on that onset, with no count-in. Low-confidence noise does not trigger the run,
    and the first note is judged on pitch with timing ignored. Pressing Stop while
-   armed cancels the run. Playing the last note of the exercise stops the run
-   automatically (including the recording) and stops judging further mic input;
-   pressing Stop does the same immediately. Score/streak and a decorative mic
-   meter are shown in the bottom HUD. A record button next to the tuning-fork
-   icon in the footer toggles recording manually and shows a red dot while
-   recording, grey when idle.
-7. Tick **Record each play-through (MP3)** on the setup screen (or in the
-   **Settings** menu) to save your playing. The first run asks
-    which folder to save into (the last folder is offered again next time;
-    cancelling uses `~/Learn2PlayMusic/recordings`). Each `Play Through` run
-    becomes one `<score-title>-N-score-P.mp3` file (P = the run's score points) — `1`, `2`, `3`, … continue across
-    sessions, so takes are never overwritten. An active take is finalized when
-    you press Stop, play the last note, leave the practice screen or quit the
-    app; a red `● REC` marker appears in the footer while recording.
-    In first-note mode recording starts when the run is armed; leading silence
-    is trimmed at the trigger (keeping a short pre-roll for the note's attack),
-    and a cancelled armed run writes no MP3 and uses up no take number.
+   armed cancels the run. When the last note of the exercise has been released,
+   the run stops automatically (including the click and temporary audio staging)
+   and the completion summary opens; pressing Stop ends the run immediately
+   without a summary. Score/streak, the Prima Vista time-bonus meter (under the
+   streak) and a decorative mic meter are shown in the bottom HUD.
+7. **Completion summary**: the final note's release (or a following accepted
+   onset) closes its measured duration, then the summary shows final
+   score/maximum, the note-score + time-bonus breakdown for Prima Vista (with
+   ideal/full-bonus and zero-bonus times), good and wrong note counts,
+   pitch/timing errors, best streak, total time, and average expected versus
+   played note length. Easy timing is measured
+   but not judged and is labelled that way. **Details** expands a selectable
+   monospaced trace listing every note with expected/played pitches, MIDI
+   numbers, frequencies, pitch deviation in cents, onset timing deviation in
+   milliseconds, expected and played duration in milliseconds, result/reason,
+   and point credit. Manual Stop, cancelled first-note runs, free practice and
+   tuner sessions do not show a summary.
+
+   While a scored run is active its microphone audio is staged to a private
+   temporary WAV with no visible recording control. Pressing **Export…** in the
+   completed summary chooses a destination folder and writes the encoded MP3
+   (when audio was captured), plus the exact generated MusicXML for that
+   Prima Vista round. Existing files are never overwritten (`name-2.mp3`,
+   etc.). Closing the summary, starting another run, navigating away or quitting
+   discards the temporary WAV; cancelled or manually stopped runs leave no
+   exportable audio behind.
 
 The main menu, exercise library, settings menu and play screen share a warm,
 game-style "practice studio" look: a room backdrop with difficulty lighting,
@@ -155,8 +171,7 @@ mvn -q exec:java -pl desktop \
 Common options: `--score <file>` (also accepted as a positional argument),
 `--mode guided|free|first-note|tuner`, `--tempo auto|<bpm>`, `--metro-sound CLICK|KICK|RIMSHOT|WOODBLOCK|COWBELL|NONE`,
 `--count-in 0|1|2|4` (accepted but ignored in first-note mode), `--difficulty easy|medium|hard`,
-`--start-click[=false]`, `--feedback[=false]`, `--record[=false]`,
-`--record-dir <folder>` (skips the folder prompt for that run),
+`--start-click[=false]`, `--feedback[=false]`,
 `--note-cutoff <dbfs>` (note-level cutoff −48..0, default −30 dBFS),
 `--theme light|dark`, `--zoom fit|<percent>`, `--ref-pitch <hz>`, `--autostart`,
 `--reset-settings`, `--no-save`, `--settings-file <path>`. Placeholder options
@@ -285,8 +300,8 @@ Check the result with `ffprobe -v error -show_entries stream=codec_name,sample_r
 ## Architecture
 - **core module**: Pure Java library for parsing and scoring
 - **desktop module**: JavaFX UI with sheet music rendering and audio input
-- **TarsosDSP**: Used for low-latency microphone capture, pitch detection and WAV staging of takes
-- **jump3r**: Pure-Java LAME port that encodes staged WAV takes to MP3 (no external ffmpeg needed)
+- **TarsosDSP**: Used for low-latency microphone capture, pitch detection and temporary WAV staging of scored runs
+- **jump3r**: Pure-Java LAME port that encodes a completed run's staged WAV when MP3 is exported (no external ffmpeg needed)
 
 ## Setup Background Artwork
 
@@ -327,7 +342,7 @@ sample values).
 ✅ Transposing-instrument support (baritone sax: chromatic −9 + octave −1)  
 ✅ Intuitive UI with all required controls
 ✅ Viewport sizing fixed (no more right-edge clipping)
-✅ Numbered MP3 recordings of each play-through (mic input only)
+✅ Completion summary, detailed per-note timing report, and on-demand MP3/MusicXML export
 
 ## Next Steps (TODO markers are in the code)
 - Auto-detect tempo from the first 2 bars of audio (header currently reads the tempo from the score)

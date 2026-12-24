@@ -22,13 +22,13 @@ public final class CliOptions {
             SessionSettings.KEY_DIFFICULTY, SessionSettings.KEY_PITCH_CENTS,
             SessionSettings.KEY_TIMING_MS, SessionSettings.KEY_MIC_DEVICE,
             SessionSettings.KEY_REF_PITCH, SessionSettings.KEY_THEME, SessionSettings.KEY_ZOOM,
-            SessionSettings.KEY_RECORD_DIR, SessionSettings.KEY_MIC_GAIN,
+            SessionSettings.KEY_MIC_GAIN,
             SessionSettings.KEY_NOTE_CUTOFF,
             SessionSettings.KEY_TUNER_INSTRUMENT);
 
     private static final Set<String> BOOLEAN_KEYS = Set.of(
             SessionSettings.KEY_START_CLICK, SessionSettings.KEY_FEEDBACK,
-            SessionSettings.KEY_REMEMBER, SessionSettings.KEY_RECORD);
+            SessionSettings.KEY_REMEMBER);
 
     public boolean help;
     public boolean autoStart;
@@ -162,8 +162,6 @@ public final class CliOptions {
                   --mode guided|free|first-note|tuner  Session mode (default: guided)
                   --start-click[=false]     Start the click track with the session (default: false)
                   --feedback[=false]        Colour notes green/red while playing (default: true)
-                  --record[=false]          Record each play-through as a numbered MP3 take
-                  --record-dir <folder>     Folder for takes (skips the folder prompt)
 
                 Tempo & click
                   --tempo auto|<bpm>        Auto from score, or manual tempo 20-300

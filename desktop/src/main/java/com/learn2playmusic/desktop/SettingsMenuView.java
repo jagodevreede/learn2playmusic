@@ -5,7 +5,6 @@ import com.learn2playmusic.core.scoring.Difficulty;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
-import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
@@ -23,7 +22,7 @@ import java.util.Locale;
 /**
  * Full-screen settings menu styled like the main menu: the same practice-room
  * backdrop, arrow selectors for the session options, and translucent cards for
- * click-track and recording actions. Replaces the old floating settings panel.
+ * click-track actions. Replaces the old floating settings panel.
  */
 public final class SettingsMenuView extends StackPane {
 
@@ -33,7 +32,6 @@ public final class SettingsMenuView extends StackPane {
         default void onTempoChanged(String tempoValue) { }
         default void onMetronomeSoundChanged(Metronome.Sound sound) { }
         default void onCountInChanged(int bars) { }
-        default void onRecordChanged(boolean record) { }
         default void onMetronomeStart() { }
         default void onMetronomeStop() { }
     }
@@ -49,7 +47,6 @@ public final class SettingsMenuView extends StackPane {
     private final ArrowSelector<Integer> countInSelector;
     private final ArrowSelector<String> tempoSelector;
     private final ArrowSelector<Metronome.Sound> soundSelector;
-    private final CheckBox recordBox = new CheckBox("Record each play-through (MP3)");
     private final Button metroStartBtn = new Button("Start Metronome");
     private final Button metroStopBtn = new Button("Stop Metronome");
     private final Button backBtn = new Button("\u2039  Main menu");
@@ -90,17 +87,13 @@ public final class SettingsMenuView extends StackPane {
         backBtn.setOnAction(e -> this.listener.onBack());
         Tooltip.install(backBtn, backTooltip);
 
-        recordBox.getStyleClass().add("menu-check");
-        recordBox.setFocusTraversable(true);
-        recordBox.setOnAction(e -> this.listener.onRecordChanged(recordBox.isSelected()));
-
         Region scrim = new Region();
         scrim.getStyleClass().add("settings-menu-scrim");
         scrim.setMouseTransparent(true);
 
         Label kicker = label("SETTINGS", "menu-kicker");
         Label title = label("Settings", "menu-title");
-        Label subtitle = label("Tune the click, tempo and recording defaults.", "menu-subtitle");
+        Label subtitle = label("Tune the click and tempo defaults.", "menu-subtitle");
 
         VBox selectors = new VBox(8, tempoSelector, soundSelector, countInSelector);
         selectors.setAlignment(Pos.CENTER_LEFT);
@@ -112,15 +105,6 @@ public final class SettingsMenuView extends StackPane {
         clickCard.setPrefWidth(660);
         clickCard.setMaxWidth(660);
 
-        VBox recordCard = new VBox(6,
-                cardTitle("RECORDING"),
-                recordBox,
-                label("Each Play Through run becomes a numbered MP3 take.",
-                        "settings-card-hint"));
-        recordCard.getStyleClass().add("settings-card");
-        recordCard.setPrefWidth(660);
-        recordCard.setMaxWidth(660);
-
         hintLabel.setText("\u2190 \u2192  Adjust    Tab  Switch field    Esc  Back");
         HBox footerRow = new HBox(14, backBtn, hintLabel);
         footerRow.setAlignment(Pos.CENTER_LEFT);
@@ -128,7 +112,6 @@ public final class SettingsMenuView extends StackPane {
         VBox content = new VBox(kicker, title, subtitle,
                 spacer(16), selectors,
                 spacer(12), clickCard,
-                spacer(10), recordCard,
                 spacer(14), footerRow);
         content.getStyleClass().add("settings-menu-content");
         content.setAlignment(Pos.CENTER_LEFT);
@@ -187,7 +170,6 @@ public final class SettingsMenuView extends StackPane {
         tempoSelector.setValue(tempoValue);
         soundSelector.setValue(settings.getMetronomeSound());
         countInSelector.setValue(settings.getCountInBars());
-        recordBox.setSelected(settings.isRecord());
 
         boolean countInAvailable = settings.isCountInAvailable();
         countInSelector.setDisable(!countInAvailable);

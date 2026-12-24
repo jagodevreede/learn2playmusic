@@ -56,8 +56,6 @@ public final class SessionSettings {
     public static final String KEY_ZOOM = "zoom";
     public static final String KEY_FEEDBACK = "feedback";
     public static final String KEY_REMEMBER = "remember";
-    public static final String KEY_RECORD = "record";
-    public static final String KEY_RECORD_DIR = "record-dir";
     public static final String KEY_MIC_GAIN = "mic-gain";
     public static final String KEY_NOTE_CUTOFF = "note-cutoff";
     public static final String KEY_TUNER_INSTRUMENT = "tuner-instrument";
@@ -75,6 +73,12 @@ public final class SessionSettings {
     public static final double NOTE_CUTOFF_DEFAULT_DB = -30.0;
 
     private static final int MAX_RECENT_SCORES = 5;
+    /**
+     * Version 3 stores Prima Vista progress as % of the 420-point total maximum
+     * (320 note points + 100-point time bonus, not measures or note-only score).
+     */
+    private static final String KEY_PROGRESS_VERSION = "progress-version";
+    private static final String CURRENT_PROGRESS_VERSION = "3";
 
     // --- persisted fields ---------------------------------------------------
     private String scorePath;
@@ -101,9 +105,6 @@ public final class SessionSettings {
     private int zoomPercent = 150;
     private boolean showFeedback = true;
     private boolean remember = true;
-    private boolean record = false;
-    /** Last folder used for recorded takes; empty means "ask again next session". */
-    private String recordDir = "";
     /** Software gain trim in dB after capture (default 0 dB; set via --mic-gain). The tuner slider drives the macOS system input volume instead. */
     private double micGainDb = MIC_GAIN_DEFAULT_DB;
     /** Minimum post-gain peak level (dBFS) for a mic pitch frame to count as a note. */
@@ -135,11 +136,19 @@ public final class SessionSettings {
             return s;
         }
         for (String name : p.stringPropertyNames()) {
+            if (name.equals(KEY_PROGRESS_VERSION)) continue;
             try {
                 s.applyValue(name, p.getProperty(name));
             } catch (IllegalArgumentException ignored) {
                 // Ignore stale/unknown keys from an older settings file.
             }
+        }
+        // Older builds saved Prima Vista progress as completed measures, then
+        // as % of the note-only 320-point maximum. Neither is comparable to
+        // the 420-point total (including the time bonus), so migrate once by
+        // clearing only Prima Vista's old progress entries.
+        if (!CURRENT_PROGRESS_VERSION.equals(p.getProperty(KEY_PROGRESS_VERSION))) {
+            s.exerciseProgress.keySet().removeIf(id -> id.startsWith("prima-vista/"));
         }
         return s;
     }
@@ -154,6 +163,7 @@ public final class SessionSettings {
                 .sorted(Map.Entry.comparingByKey())
                 .map(entry -> entry.getKey() + "=" + entry.getValue())
                 .collect(Collectors.joining("|")));
+        p.setProperty(KEY_PROGRESS_VERSION, CURRENT_PROGRESS_VERSION);
         p.setProperty("recent-scores", String.join("|", recentScores));
         put(p, KEY_MODE, mode.name().replace('_', '-').toLowerCase(Locale.ROOT));
         put(p, KEY_START_CLICK, Boolean.toString(startClick));
@@ -171,8 +181,6 @@ public final class SessionSettings {
         put(p, KEY_ZOOM, fitWidth ? "fit" : Integer.toString(zoomPercent));
         put(p, KEY_FEEDBACK, Boolean.toString(showFeedback));
         put(p, KEY_REMEMBER, Boolean.toString(remember));
-        put(p, KEY_RECORD, Boolean.toString(record));
-        put(p, KEY_RECORD_DIR, recordDir);
         put(p, KEY_MIC_GAIN, UiFormatting.trimNumber(micGainDb));
         put(p, KEY_NOTE_CUTOFF, UiFormatting.trimNumber(noteCutoffDb));
         if (primaVistaLowMidi != null) {
@@ -223,8 +231,6 @@ public final class SessionSettings {
         zoomPercent = source.zoomPercent;
         showFeedback = source.showFeedback;
         remember = source.remember;
-        record = source.record;
-        recordDir = source.recordDir;
         micGainDb = source.micGainDb;
         noteCutoffDb = source.noteCutoffDb;
         tunerInstrument = source.tunerInstrument;
@@ -284,8 +290,6 @@ public final class SessionSettings {
             }
             case KEY_FEEDBACK -> showFeedback = parseBoolean(value);
             case KEY_REMEMBER -> remember = parseBoolean(value);
-            case KEY_RECORD -> record = parseBoolean(value);
-            case KEY_RECORD_DIR -> recordDir = value;
             case KEY_MIC_GAIN -> micGainDb = parseDouble(value,
                     MIC_GAIN_MIN_DB, MIC_GAIN_MAX_DB, "mic-gain");
             case KEY_NOTE_CUTOFF -> noteCutoffDb = parseDouble(value,
@@ -467,9 +471,6 @@ public final class SessionSettings {
     public int getZoomPercent() { return zoomPercent; }
     public boolean isShowFeedback() { return showFeedback; }
     public boolean isRemember() { return remember; }
-    public boolean isRecord() { return record; }
-    public String getRecordDir() { return recordDir; }
-    public void setRecordDir(String recordDir) { this.recordDir = recordDir; }
     public double getMicGainDb() { return micGainDb; }
     public double getNoteCutoffDb() { return noteCutoffDb; }
     public void setNoteCutoffDb(double db) { noteCutoffDb = clampNoteCutoffDb(db); }
