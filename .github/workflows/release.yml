@@ -39,20 +39,12 @@ jobs:
         include:
           - os: macos-15-intel
             platform: osx-x86_64
-            shell: bash
-            command: ./scripts/package-desktop.sh
           - os: macos-15
             platform: osx-aarch64
-            shell: bash
-            command: ./scripts/package-desktop.sh
           - os: ubuntu-latest
             platform: linux-x86_64
-            shell: bash
-            command: ./scripts/package-desktop.sh
           - os: windows-latest
             platform: windows-x86_64
-            shell: pwsh
-            command: ./scripts/package-windows.ps1
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
@@ -65,11 +57,17 @@ jobs:
           java-version: '25'
           cache: maven
 
-      - name: Build ${{ matrix.platform }} package
-        shell: ${{ matrix.shell }}
+      - name: Build ${{ matrix.platform }} package (macOS/Linux)
+        if: runner.os != 'Windows'
         env:
           APP_VERSION: ${{ needs.precheck.outputs.VERSION }}
-        run: ${{ matrix.command }}
+        run: ./scripts/package-desktop.sh
+
+      - name: Build ${{ matrix.platform }} package (Windows)
+        if: runner.os == 'Windows'
+        env:
+          APP_VERSION: ${{ needs.precheck.outputs.VERSION }}
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/package-windows.ps1
 
       - name: Upload ${{ matrix.platform }} package
         uses: actions/upload-artifact@v7
