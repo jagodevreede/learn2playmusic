@@ -32,21 +32,43 @@ class MicInputTest {
     @Test
     void pitchDurationGateReleasesOnlyAfterFiftyMillisecondsOfStablePitch() {
         MicInput.PitchDurationGate gate = new MicInput.PitchDurationGate();
+        long fiftyMs = SessionSettings.NOTE_START_DEFAULT_MS * 1_000_000L;
 
         for (long timestampMs : new long[]{0, 12, 24, 36}) {
             assertTrue(gate.accept(440.0, 0.95, timestampMs * 1_000_000L).isEmpty());
         }
 
         List<MicInput.PitchDurationGate.PitchSample> released = gate.accept(
-                440.0, 0.95, MicInput.MIN_PITCH_DURATION_NS);
+                440.0, 0.95, fiftyMs);
         assertEquals(5, released.size());
         assertEquals(0, released.get(0).timestampNs());
-        assertEquals(MicInput.MIN_PITCH_DURATION_NS, released.get(4).timestampNs());
+        assertEquals(fiftyMs, released.get(4).timestampNs());
 
         List<MicInput.PitchDurationGate.PitchSample> next = gate.accept(
                 440.0, 0.95, 62_000_000L);
         assertEquals(1, next.size());
         assertEquals(62_000_000L, next.get(0).timestampNs());
+    }
+
+    @Test
+    void pitchDurationGateUsesConfiguredMinimumDuration() {
+        MicInput.PitchDurationGate gate = new MicInput.PitchDurationGate();
+        gate.setMinDurationMs(20);
+        assertTrue(gate.accept(440.0, 0.95, 0).isEmpty());
+        List<MicInput.PitchDurationGate.PitchSample> fast = gate.accept(
+                440.0, 0.95, 20_000_000L);
+        assertEquals(2, fast.size());
+        assertEquals(0, fast.get(0).timestampNs());
+
+        gate.reset();
+        gate.setMinDurationMs(250);
+        for (long timestampMs : new long[]{0, 50, 100, 150, 200, 249}) {
+            assertTrue(gate.accept(440.0, 0.95, timestampMs * 1_000_000L).isEmpty());
+        }
+        List<MicInput.PitchDurationGate.PitchSample> slow = gate.accept(
+                440.0, 0.95, 250_000_000L);
+        assertEquals(7, slow.size());
+        assertEquals(0, slow.get(0).timestampNs());
     }
 
     @Test
@@ -148,6 +170,18 @@ class MicInputTest {
         assertEquals(SessionSettings.NOTE_CUTOFF_MAX_DB, mic.getNoteCutoffDb());
         mic.setNoteCutoffDb(Double.NaN);
         assertEquals(SessionSettings.NOTE_CUTOFF_DEFAULT_DB, mic.getNoteCutoffDb());
+    }
+
+    @Test
+    void noteStartSetterClampsToSupportedRange() {
+        MicInput mic = new MicInput();
+        assertEquals(SessionSettings.NOTE_START_DEFAULT_MS, mic.getNoteStartMs());
+        mic.setNoteStartMs(80);
+        assertEquals(80, mic.getNoteStartMs());
+        mic.setNoteStartMs(5);
+        assertEquals(SessionSettings.NOTE_START_MIN_MS, mic.getNoteStartMs());
+        mic.setNoteStartMs(900);
+        assertEquals(SessionSettings.NOTE_START_MAX_MS, mic.getNoteStartMs());
     }
 
     @Test

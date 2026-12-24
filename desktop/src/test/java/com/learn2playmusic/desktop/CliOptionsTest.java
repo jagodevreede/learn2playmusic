@@ -78,6 +78,7 @@ class CliOptionsTest {
         assertTrue(reloaded.isShowFeedback());
         assertTrue(reloaded.isRemember());
         assertEquals(0.0, reloaded.getMicGainDb());
+        assertEquals(SessionSettings.NOTE_START_DEFAULT_MS, reloaded.getNoteStartMs());
         assertEquals(TransposingInstrument.BARITONE_SAX, reloaded.getTunerInstrument());
         assertNull(reloaded.getScorePath());
 
@@ -130,6 +131,16 @@ class CliOptionsTest {
     }
 
     @Test
+    void noteStartOptionIsParsed() {
+        CliOptions cli = CliOptions.parse(new String[]{"--note-start-ms", "80"});
+        assertFalse(cli.hasErrors());
+        SessionSettings s = SessionSettings.defaults();
+        cli.applyTo(s);
+        assertEquals(80, s.getNoteStartMs());
+        assertTrue(s.hasCliOverride(SessionSettings.KEY_NOTE_START_MS));
+    }
+
+    @Test
     void tunerInstrumentOptionIsParsed() {
         CliOptions cli = CliOptions.parse(new String[]{"--tuner-instrument", "alto-sax"});
         assertFalse(cli.hasErrors());
@@ -162,9 +173,9 @@ class CliOptionsTest {
     void reportsInvalidValuesAtParseTime() {
         CliOptions cli = CliOptions.parse(new String[]{
                 "--tempo", "999", "--count-in", "3", "--mic-gain", "NaN",
-                "--note-cutoff", "12", "--remember=maybe"});
+                "--note-cutoff", "12", "--note-start-ms", "5", "--remember=maybe"});
         assertTrue(cli.hasErrors());
-        assertEquals(5, cli.errors.size());
+        assertEquals(6, cli.errors.size());
         assertTrue(cli.overrides.isEmpty());
     }
 

@@ -32,6 +32,8 @@ public final class SettingsMenuView extends StackPane {
         default void onTempoChanged(String tempoValue) { }
         default void onMetronomeSoundChanged(Metronome.Sound sound) { }
         default void onCountInChanged(int bars) { }
+        default void onNoteStartMsChanged(int noteStartMs) { }
+        default void onNoteStartCommitted() { }
         default void onMetronomeStart() { }
         default void onMetronomeStop() { }
     }
@@ -47,6 +49,7 @@ public final class SettingsMenuView extends StackPane {
     private final ArrowSelector<Integer> countInSelector;
     private final ArrowSelector<String> tempoSelector;
     private final ArrowSelector<Metronome.Sound> soundSelector;
+    private final NoteStartControl noteStartControl;
     private final Button metroStartBtn = new Button("Start Metronome");
     private final Button metroStopBtn = new Button("Stop Metronome");
     private final Button backBtn = new Button("\u2039  Main menu");
@@ -72,6 +75,8 @@ public final class SettingsMenuView extends StackPane {
                 tempoOptions(), SettingsMenuView::tempoLabel, 272);
         soundSelector = new ArrowSelector<>("METRONOME",
                 List.of(Metronome.Sound.values()), SettingsMenuView::soundLabel, 272);
+        noteStartControl = new NoteStartControl(settings.getNoteStartMs(),
+                this.listener::onNoteStartMsChanged, this.listener::onNoteStartCommitted);
 
         countInSelector.setOnChanged(this.listener::onCountInChanged);
         tempoSelector.setOnChanged(value -> this.listener.onTempoChanged(
@@ -93,10 +98,18 @@ public final class SettingsMenuView extends StackPane {
 
         Label kicker = label("SETTINGS", "menu-kicker");
         Label title = label("Settings", "menu-title");
-        Label subtitle = label("Tune the click and tempo defaults.", "menu-subtitle");
+        Label subtitle = label("Tune the click, tempo and note-start defaults.", "menu-subtitle");
 
         VBox selectors = new VBox(8, tempoSelector, soundSelector, countInSelector);
         selectors.setAlignment(Pos.CENTER_LEFT);
+
+        HBox noteStartRow = new HBox(noteStartControl);
+        noteStartRow.setAlignment(Pos.CENTER);
+        noteStartRow.setMaxWidth(Double.MAX_VALUE);
+        VBox noteStartCard = new VBox(8, cardTitle("NOTE START"), noteStartRow);
+        noteStartCard.getStyleClass().add("settings-card");
+        noteStartCard.setPrefWidth(660);
+        noteStartCard.setMaxWidth(660);
 
         VBox clickCard = new VBox(10,
                 cardTitle("CLICK TRACK"),
@@ -111,6 +124,7 @@ public final class SettingsMenuView extends StackPane {
 
         VBox content = new VBox(kicker, title, subtitle,
                 spacer(16), selectors,
+                spacer(12), noteStartCard,
                 spacer(12), clickCard,
                 spacer(14), footerRow);
         content.getStyleClass().add("settings-menu-content");
@@ -170,6 +184,7 @@ public final class SettingsMenuView extends StackPane {
         tempoSelector.setValue(tempoValue);
         soundSelector.setValue(settings.getMetronomeSound());
         countInSelector.setValue(settings.getCountInBars());
+        noteStartControl.setNoteStartMs(settings.getNoteStartMs());
 
         boolean countInAvailable = settings.isCountInAvailable();
         countInSelector.setDisable(!countInAvailable);

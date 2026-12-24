@@ -30,10 +30,10 @@ import java.util.function.Consumer;
  * <p>
  * This class uses TarsosDSP for low-latency audio capture and pitch detection.
  * Pitches are range-filtered for the selected instrument, must be at or above
- * the configurable post-gain note-level cutoff, and must remain stable for at
- * least 50 ms before listeners receive them. A short run of unpitched or
- * below-cutoff frames emits a silence event so listeners can reset their
- * note/silence state.
+ * the configurable post-gain note-level cutoff, and must remain stable for the
+ * configured note-start time (default 50 ms, range 20-250 ms) before listeners
+ * receive them. A short run of unpitched or below-cutoff frames emits a silence
+ * event so listeners can reset their note/silence state.
  */
 public class MicInput {
 
@@ -42,8 +42,6 @@ public class MicInput {
      * At the 1024-sample hop with 44.1 kHz audio that is ~70 ms.
      */
     private static final int SILENCE_FRAMES = 3;
-    /** Minimum stable pitch duration before any listener receives a detection. */
-    static final long MIN_PITCH_DURATION_NS = 50_000_000L;
 
     static final int SAMPLE_RATE = 44100;
     /**
@@ -69,6 +67,8 @@ public class MicInput {
     private volatile TransposingInstrument selectedInstrument = TransposingInstrument.DEFAULT;
     /** Minimum post-gain peak level (dBFS) for a pitch frame to count as a note. */
     private volatile double noteCutoffDbfs = SessionSettings.NOTE_CUTOFF_DEFAULT_DB;
+    /** Minimum stable pitch duration (ms) before a note counts. */
+    private volatile int noteStartMs = SessionSettings.NOTE_START_DEFAULT_MS;
     /** Latest post-gain peak level from the event currently being processed. */
     private volatile double currentPeakDbfs = -96.0;
 
@@ -79,8 +79,9 @@ public class MicInput {
     /** Callback interface for when pitch is detected */
     public interface PitchListener {
         /**
-         * Called after a pitch has remained stable for at least 50 ms. The
-         * timestamp marks the first frame of that pitch, not when it was released.
+         * Called after a pitch has remained stable for the configured note-start
+         * duration. The timestamp marks the first frame of that pitch, not when
+         * it was released.
          *
          * @param timestampNs monotonic timestamp from {@link System#nanoTime()},
          *                    directly comparable with {@link PlaybackClock}
@@ -116,6 +117,8 @@ public class MicInput {
 
         record PitchSample(double frequencyHz, double confidence, long timestampNs) { }
 
+        private volatile long minDurationNs =
+                SessionSettings.NOTE_START_DEFAULT_MS * 1_000_000L;
         private final List<PitchSample> candidate = new ArrayList<>();
         private long startNs;
         private long lastNs;
@@ -141,7 +144,7 @@ public class MicInput {
             }
 
             candidate.add(sample);
-            if (timestampNs - startNs < MIN_PITCH_DURATION_NS) {
+            if (timestampNs - startNs < minDurationNs) {
                 return List.of();
             }
 
@@ -162,6 +165,11 @@ public class MicInput {
             lastNs = 0;
             anchorHz = 0;
             qualified = false;
+        }
+
+        /** Change the minimum stable-pitch duration for subsequent frames. */
+        void setMinDurationMs(int durationMs) {
+            minDurationNs = SessionSettings.clampNoteStartMs(durationMs) * 1_000_000L;
         }
 
         private void startCandidate(double frequencyHz, double confidence, long timestampNs) {
@@ -344,6 +352,20 @@ public class MicInput {
     /** Current minimum post-gain peak level (dBFS) required for pitch detections. */
     public double getNoteCutoffDb() {
         return noteCutoffDbfs;
+    }
+
+    /**
+     * Set how long (ms) a pitch must stay stable before it counts as a note,
+     * clamped to 20-250 ms (default 50 ms).
+     */
+    public void setNoteStartMs(int startMs) {
+        noteStartMs = SessionSettings.clampNoteStartMs(startMs);
+        pitchDurationGate.setMinDurationMs(noteStartMs);
+    }
+
+    /** Current minimum stable-pitch duration (ms) before a note counts. */
+    public int getNoteStartMs() {
+        return noteStartMs;
     }
 
     /**

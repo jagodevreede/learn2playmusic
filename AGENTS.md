@@ -1,6 +1,6 @@
 # AGENTS.md
 
-`README.md` is the source of truth for features, setup, launch and CLI commands, scoring rules, audio-fixture conversion, and screenshot flags. This file only keeps facts that are not there (or that contradict it). Keep it that way: when you learn a non-obvious repo fact, add it here; if the README later covers an entry, delete it and leave the pointer.
+This file is for developers and agents. `README.md` is the user-facing source of truth for features, setup, launch, CLI commands, app usage and scoring rules. This file keeps developer/technical facts: build verification, architecture, implementation details, offline audio-file scoring and fixtures, screenshot flags, artwork generation, and status/roadmap. When a technical fact becomes user-facing in the README, delete it here and leave the pointer; when you learn a non-obvious repo fact, add it here.
 
 ## Build / verify
 
@@ -8,6 +8,13 @@
 - Test all: `mvn -q test`
 - Single test: `mvn -q -pl core -Dtest=MusicXmlParserTest test`. For a desktop test use `mvn -q -pl desktop -am -Dtest=CliOptionsTest -Dsurefire.failIfNoSpecifiedTests=false test` — without that last flag, `-am` fails because `core` has no test matching the filter.
 - No CI workflows, formatter/lint/typecheck config, or Maven wrapper here. Don't invent those commands.
+
+## Architecture
+
+- **core module**: Pure Java library for parsing and scoring
+- **desktop module**: JavaFX UI with sheet music rendering and audio input
+- **TarsosDSP**: Used for low-latency microphone capture, pitch detection and temporary WAV staging of scored runs
+- **jump3r**: Pure-Java LAME port that encodes a completed run's staged WAV when MP3 is exported (no external ffmpeg needed)
 
 ## Toolchain quirks
 
@@ -19,25 +26,104 @@
 - jump3r writes the first MP3 frame of an export with channel-mode-extension bits `0b10` despite mono (`ff fb 90 e4…` instead of `…c4`). ffmpeg/mpg123 ignore that, but Audacity 2.4's importer rejects the frame, rescans to the next frame at offset 417 and refuses the file. `Mp3Converter.AudacityCompatibleMp3Stream` clears those bits on the first frame only — don't remove it; the same one-byte patch (`& 0xCF` on byte 3) fixes already-exported files.
 - TarsosDSP's `AudioDispatcherFactory.fromDefaultMicrophone(int,int)` is (bufferSize, overlap), NOT (sampleRate, bufferSize). The 3-arg overload is (sampleRate, bufferSize, overlap). Passing `(44100, 1024)` to the 2-arg version created 1-second audio events and YIN only saw the first 512 samples of each. `MicInput` calls the 3-arg version with (44100, 2048, 1024). YIN allocates only `bufferSize / 2` lags: with 1024 samples its minimum pitch is ~86 Hz, so the baritone's low written notes (A3-F4, sounding ~65–92 Hz) were missing or clamped to 86 Hz. Keep the 2048 buffer (min ~43 Hz); the hop is 1024 samples (~23 ms), which is why `SILENCE_FRAMES` is 3 (~70 ms).
 - TarsosDSP's `WaveformWriter` writes the dispatcher's raw line bytes (big-endian on this Mac) under whatever header format you pass. Declaring little-endian makes every sample byte-swapped noise. `MicInput.RecordingProcessor` converts from the float buffer to 16-bit little-endian PCM itself and must not be replaced by WaveformWriter.
-- The note-level cutoff is checked in `MicInput.acceptsPitch` against the per-event peak reported by `GainLevelProcessor` (new tail after gain) before the 50 ms `PitchDurationGate`. `TunerView` maps the cutoff line on the same −48..0 dBFS gauge scale, so keep threshold constants in `SessionSettings` and the gauge floor in sync. Below-cutoff frames are treated as unpitched (not just skipped) so they restart candidates and eventually fire `onSilence`.
+- The note-level cutoff is checked in `MicInput.acceptsPitch` against the per-event peak reported by `GainLevelProcessor` (new tail after gain) before the configurable `PitchDurationGate` (`note-start-ms`, 20–250 ms, default 50 ms; `NoteStartControl` marks 120 BPM note values and is shared by `TunerView` and `SettingsMenuView`). `TunerView` maps the cutoff line on the same −48..0 dBFS gauge scale, so keep threshold constants in `SessionSettings` and the gauge floor in sync. Below-cutoff frames are treated as unpitched (not just skipped) so they restart candidates and eventually fire `onSilence`.
 - Java Sound exposes **no** gain control for the mic line on macOS (verified: zero controls on the default `TargetDataLine` TarsosDSP opens, LE or BE). The tuner Mic-volume slider therefore drives the macOS *system* input volume via `osascript` (`SystemInputVolume`: `get volume settings` / `set volume input volume N`), because hardware gain is set before the ADC and can actually prevent clipping. The value is deliberately left as set on quit (mirrors the Sound-settings slider). The `mic-gain` setting is only applied when `--mic-gain` is passed explicitly for that launch (`hasCliOverride` in `Main`) — values saved by the former in-app dB slider (e.g. -21 dB) otherwise double-attenuate with the system volume and starve YIN (verified live: a -24 dBFS tone locks every frame at 0/-6 dB trim, ~never at -12/-21). Relatedly, `GainLevelProcessor` must gain only the non-overlapped tail of each event: TarsosDSP slides the reused float buffer, so the overlapped head was already gained in the previous event.
 
 ## Sheet loading pipeline
 
-The README describes the MuseScore cleanup (editorial notes, tempo mark) but not the mechanism: every load runs `SheetMusicView.load()` → `MusicXmlPreprocessor.prepare()` → `ScoreFile.load()` → `sheetView.setScore()`, using a temp `.xml` (DOCTYPE stripped, `deleteOnExit`) with passes in this order: title override, part-name removal, editorial-word removal, metronome insertion. Put new score-wide XML fixes here, not in the view.
+The README gives the user-facing MuseScore note (editorial notes removed, visible tempo mark added). The mechanism: every load runs `SheetMusicView.load()` → `MusicXmlPreprocessor.prepare()` → `ScoreFile.load()` → `sheetView.setScore()`, using a temp `.xml` (DOCTYPE stripped, `deleteOnExit`) with passes in this order: title override, part-name removal, editorial-word removal, metronome insertion. Put new score-wide XML fixes here, not in the view.
 
-- Also not in the README: Sheetmusic4J engraves `<part-name>` at every system start; source files set `print-object="no"` but 0.0.5 ignores it, so the preprocessor clears the text. That is the "instrument name on every bar" issue.
+- MuseScore cleanup details: long editorial `slurring may be omitted...` notes that overlap the staff are removed, and when the file only has playback tempo (`<sound tempo=...>`) a visible `♩ = N` mark is engraved (merged with an `Allegro`-style tempo word in the first measure when present).
+- Sheetmusic4J engraves `<part-name>` at every system start; source files set `print-object="no"` but 0.0.5 ignores it, so the preprocessor clears the text. That is the "instrument name on every bar" issue.
 - `.mxl` input is read from the `score.xml` zip entry, falling back to the first `.xml` entry.
 
-## Fixture gotcha
+## Audio-file scoring (unit test / offline)
 
-The README covers `.mxl`/`.mp3` fixture pairs, required MP3 encoding, `PieceCase`, and MP3→WAV decoding. It does not mention that `MusicPieceScoringIntegrationTest.allMxlPieces()` auto-discovers every `.mxl` in `core/src/test/resources`, so dropping in a bare `.mxl` also adds a test case.
+`FilePitchDetector` runs YIN pitch detection over a WAV file, aligns detections to the score's expected note start times (nearest-in-time detection matching expected MIDI), and scores via `ScoringEngine`. It handles transposing instruments (e.g., baritone sax = down 21 semitones) automatically from the MusicXML `<transpose>` element. The included fixture (`the b on sax.mxl` + `the b on sax.mp3`, a recording of 16 notes) reaches its length-aware cap on Easy/Medium; its live timing does not satisfy Hard's ±30 ms window. Audio fixtures are stored as MP3 to avoid large binaries in git: use **MPEG-1 Layer III, 44.1 kHz, mono, 64 kbps CBR**, so the existing `mp3spi` test dependency can decode them. The Flight of the Bumblebee fixture was converted from stereo/24 kHz with its ~100 ms lead-in trimmed, so its notes line up with the score at the default ±150 ms onset window. The test decodes fixture MP3s to 16-bit PCM WAV files in a temp directory first (it also down-mixes stereo to mono, should you add such a fixture). `MusicPieceScoringIntegrationTest` is parameterized over the `.mxl` + `.mp3` fixture pairs in `pieces()` — same assertions, different input and different expected results ("the b on sax" reaches 80/80; the Bumblebee take reaches 500/500; "Pomp and Circumstance" (a direct score export) reaches 225/225, with rest slots currently assumed silent). A wrong-note case is checked for each pair, and a separate parameterized test prints the max scores (per difficulty) of every `.mxl` in `core/src/test/resources`; add a `PieceCase` entry when dropping in a new pair.
+
+- `MusicPieceScoringIntegrationTest.allMxlPieces()` auto-discovers every `.mxl` in `core/src/test/resources`, so dropping in a bare `.mxl` also adds a test case.
+
+To convert a recording into a compatible fixture (mono, 44.1 kHz, MP3 64 kbps CBR):
+
+```bash
+ffmpeg -i input.wav \
+  -vn -map_metadata -1 \
+  -ac 1 -ar 44100 \
+  -c:a libmp3lame -b:a 64k \
+  output.mp3
+```
+
+If the recording has a lead-in before the first note, trim it so the notes line up with the score's ticks (adjust `0.1` as needed; trim too much and the first note is lost — drop `-af` entirely when there is no lead-in):
+
+```bash
+ffmpeg -i input.mp3 \
+  -vn -map_metadata -1 \
+  -af "atrim=start=0.1,asetpts=PTS-STARTPTS" \
+  -ac 1 -ar 44100 \
+  -c:a libmp3lame -b:a 64k \
+  output.mp3
+```
+
+Check the result with `ffprobe -v error -show_entries stream=codec_name,sample_rate,channels,bit_rate -of default=noprint_wrappers=1 output.mp3` — expect `mp3`, `44100`, `1`, `~64000`.
 
 ## Prima Vista (sight-reading)
 
-- `PrimaVistaGenerator` owns the Easy rules and the only round-length constant (`MEASURE_COUNT = 16`); Prima Vista is a main-menu screen (`PrimaVistaMenuView`, `Screen.PRIMA_VISTA`), not an exercise family in `ExerciseCatalog`. `PrimaVistaRange` stores written MIDI bounds in `SessionSettings` (`prima-vista-low`/`prima-vista-high`) and clamps them to the selected instrument's written range (Concert Pitch falls back to C2–C6). Range selectors allow any span down to `MIN_SPAN_SEMITONES = 1` (a single step between lowest and highest, no wrap-around); moving one bound pushes the other when needed. Very narrow ranges with fewer than two naturals fall back to the chromatic notes inside the selected range, while normal bands expand (possibly overlapping) to keep at least two naturals.
+- `PrimaVistaGenerator` owns the Easy rules, the only round-length constant (`MEASURE_COUNT = 16`), and these generation rules: no key signature, 4/4 quarter notes at 72 BPM; intervals start adaptively from the register's width (up to a 3rd–4th) and grow by one diatonic step per measure to an octave ceiling; F♯, C♯, B♭ and E♭ unlock at measures 9, 11, 13 and 15 respectively, never mixing sharps and flats within a measure; each pitch appears at most twice per measure and consecutive notes never repeat the same staff position. Prima Vista is a main-menu screen (`PrimaVistaMenuView`, `Screen.PRIMA_VISTA`), not an exercise family in `ExerciseCatalog`. `PrimaVistaRange` stores written MIDI bounds in `SessionSettings` (`prima-vista-low`/`prima-vista-high`) and clamps them to the selected instrument's written range (Concert Pitch falls back to C2–C6). Range selectors allow any span down to `MIN_SPAN_SEMITONES = 1` (a single step between lowest and highest, no wrap-around); moving one bound pushes the other when needed. Very narrow ranges with fewer than two naturals fall back to the chromatic notes inside the selected range, while normal bands expand (possibly overlapping) to keep at least two naturals.
 - Each run is generated with a fresh `Random`; selection, replay via the Play button, launch and instrument changes all call `prepareFreshPrimaVistaExercise()`. Selecting a tile or starting a saved Prima Vista session forces mode `FIRST_NOTE` and difficulty `EASY` (timing ignored). While a Prima Vista score is loaded, the practice back button/Esc return to `Screen.PRIMA_VISTA` rather than the exercise library.
 - The scorer still receives the full 16-bar score (64 notes, Easy cap 320). The engraver also receives all 16 fixed measures at once; `SheetMusicView.setRevealQuarters()` drives Sheetmusic4J's `revealTime` so only the revealed prefix (initial 2 measures, then +1 per completed measure, always one look-ahead) is painted. The layout never changes and previous measures/feedback stay in place.
 - The range selectors and tiles live in `PrimaVistaMenuView`; it regenerates deterministic preview exercises for the tiles. `PrimaVistaTimeBonus` owns the time-bonus math: 16 bars × 4 beats at 72 BPM gives `IDEAL_DURATION_MS = 53333.33…`; bonus is 100 through ideal and drains linearly to 0 at 2× ideal, rounded to whole points, using elapsed first-onset→final-release time (pauses and held notes count). `PerformanceReport.withTimeBonus()` keeps note score/max separate while `score()/maxScore()` return the 420-point total; progress is recorded only when a round completes (manual stops/cancels do not set a best). `Main` drives the live HUD `ProgressBar` with an `AnimationTimer` reading `PitchProcessorListener.getElapsedPlayedMs(System.nanoTime())`; freeze it from the final report rather than the timer on completion. `SessionSettings` writes `progress-version=3`; loading any older version clears only `prima-vista/*` progress entries once (non-PV exercise progress remains note-based).
 - Completion stalls until the final note's release (or a following accepted onset) so the report has its held duration. `MicInput` tracks the last qualified pitched frame and calls `PitchListener.onPitchReleased(timestampNs)` before `onSilence()`; `PitchProcessorListener` closes the active note there and only then fires `onPerformanceComplete()`. `onSilence()` must stay an idempotent fallback for direct tests. The summary's durations are detector-observed (onset to release/next onset), not sample-accurate physical note lengths, and Easy timing is measured but marked unjudged.
 - Scored runs stage audio privately through `TakeRecorder` (temp WAV, no UI/settings/CLI record option). Completion transfers ownership of `TakeRecorder.Take` to the summary; `PerformanceSummaryView` triggers `PerformanceExporter.exportAsync`. Closing the summary deletes the temp WAV once any in-flight export finishes; cancelled/manual-stop runs delete it immediately. Prima Vista snapshots `loadedPrimaVistaXml` when generating the round so Export preserves that exact MusicXML even after later replays regenerate the cached exercise file.
+
+## Screenshot verification
+
+Run with `-Ddemo.startup=true` to capture the main menu screen, or
+`-Ddemo.screenshot=true` to auto-start a session and capture the practice view:
+
+```bash
+mvn -q exec:java -pl desktop -Dexec.mainClass=com.learn2playmusic.desktop.Main -Ddemo.startup=true
+mvn -q exec:java -pl desktop -Dexec.mainClass=com.learn2playmusic.desktop.Main -Dexec.args="<file>" -Ddemo.screenshot=true
+```
+
+Add `-Ddemo.settings=true` to also open the settings menu, `-Ddemo.notes=true`
+to paint sample green/gray/red note feedback, `-Ddemo.exercises=true` to capture
+the exercise library, `-Ddemo.primaVista=true` to capture the Prima Vista
+picker, or `-Ddemo.tuner=true` to capture the tuner screen (with
+sample values).
+
+## Setup background artwork
+
+A set of AI-generated background images for the main menu lives in
+`desktop/src/main/resources/com/learn2playmusic/desktop/backgrounds/`:
+
+- `base-loft-muse-scaled.jpg` — empty cozy studio room (generic / Concert Pitch fallback)
+- `instr-<instrument>.jpg` — the same room with one instrument on a stand:
+  `baritone-sax`, `alto-sax`, `tenor-sax`, `soprano-sax`, `clarinet`, `trumpet`,
+  `french-horn` (each also has a matching framed print of the instrument on the wall)
+
+They are static 3:2 images (1248×832), generated offline during development with
+OpenRouter's Image API (`meta/muse-image-2` for the room, `google/gemini-nano-banana-3`
+for the instrument edits) using `OPENROUTER_API_KEY`. The app never calls the API or
+needs the key at runtime. The exact prompts, models and reference-image chains used to
+produce them are recorded in `backgrounds/PROMPTS.md`; earlier exploratory variants are
+in the same folder.
+
+## Current status and roadmap
+
+Current status:
+- ✅ MusicXML loading and rendering
+- ✅ Microphone input with pitch detection
+- ✅ Metronome with multiple sound variants
+- ✅ Real-time scoring and streaks
+- ✅ Offline audio-file scoring (MP3/WAV → length/difficulty-aware score)
+- ✅ Transposing-instrument support (baritone sax: chromatic −9 + octave −1)
+- ✅ Intuitive UI with all required controls
+- ✅ Viewport sizing fixed (no more right-edge clipping)
+- ✅ Completion summary, detailed per-note timing report, and on-demand MP3/MusicXML export
+
+Next steps (TODO markers are in the code):
+- Auto-detect tempo from the first 2 bars of audio (header currently reads the tempo from the score)
+- Drive the HUD mic meter from live RMS and show cents deviation (currently decorative)
+- Add a yellow "close" note color and duration scoring for Medium
+- Add a dark sheet-music theme toggle (the page is intentionally white)
+- Package as distributable JAR, implement drum detection support (future)

@@ -3,20 +3,17 @@
 ## Overview
 A JavaFX desktop application that helps learn baritone saxophone using MusicXML sheet music. Features include:
 
-- **MusicXML Support**: Loads .mxl and .xml files with sheet music rendering
-- **Generated exercise library**: 15 built-in scale, chromatic, arpeggio and octave-jump levels generated from code, grouped into exercise types with numbered level tiles, staff previews and best-progress bars
-- **Prima Vista sight-reading**: a main-menu mode with 4 register tiles (Whole / Lower / Middle / Upper), a player-selectable written range, and fresh random 16-measure Easy rounds (auto-armed on the first note; fixed full-length sheet filled in progressively). Progress is the best total score as a percentage of the 420-point maximum (up to 320 note points plus a 100-point time bonus; not measures reached)
+- **MusicXML support**: Loads `.mxl` and `.xml` files with sheet music rendering
+- **Generated exercise library**: 15 built-in scale, chromatic, arpeggio and octave-jump levels, grouped into exercise types with level tiles, staff previews and best-progress bars
+- **Prima Vista sight-reading**: a main-menu mode with 4 register tiles (Whole / Lower / Middle / Upper), a player-selectable written range, and fresh random 16-measure Easy rounds (auto-armed on the first note; the fixed full-length sheet is revealed progressively). Progress is the best total score as a percentage of the 420-point maximum (up to 320 note points plus a 100-point time bonus; not measures reached)
 - **Completion summary and export**: after a scored run's final note is released, a summary shows the score breakdown (note score and Prima Vista time bonus), good/wrong notes, pitch/timing errors, total time and note lengths. **Details** opens a per-note expected-vs-played trace with millisecond durations; **Export** saves the run's MP3 and, for Prima Vista, its exact MusicXML
-- **Real-time Pitch Detection**: Uses microphone input with TarsosDSP for saxophone detection
-- **Pitch filtering**: Ignores pitches outside the selected instrument's usual playable range, input below the
-  configurable note-level cutoff (default −30 dBFS peak after gain; rejects button presses and breath noise),
-  and transients that do not hold a stable pitch for 50 ms
-- **Metronome**: Built-in metronome with adjustable tempo for timing practice
-- **Sound Variants**: CLICK, KICK, RIMSHOT, WOODBLOCK, COWBELL sounds
+- **Real-time Pitch Detection**: Uses microphone input with TarsosDSP, filtered by the selected instrument's playable range, a configurable note-level cutoff and a minimum stable-pitch hold time
+- **Tuner**: equal-tempered note detection against the selected A4 reference with a cents meter
+- **Metronome**: Built-in metronome with adjustable tempo and CLICK, KICK, RIMSHOT, WOODBLOCK, COWBELL sounds
 - **Scoring System**: length-aware maximum (500/750/1000 by difficulty) with a live streak multiplier
 - **Difficulty modes**: Easy (right note only), Medium (forgiving timing), Hard (correct tempo)
 - **Performance Analysis**: Measures timing (±30ms) and pitch (±50 cents) accuracy
-- **Gamification**: Score/streak tracking for motivation
+- **Gamification**: Score/streak tracking and saved best progress
 - **First-note start**: optionally begin a scored run on your first played note instead of pressing Play Through (no count-in)
 - **Temporary audio staging**: scored runs keep a private temporary WAV for on-demand export; there is no recording button, automatic MP3 saving, or saved take file
 
@@ -37,8 +34,7 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
    and is remembered between launches. A matching **Difficulty** row cycles Easy / Medium / Hard
    (Tab moves focus between the two selector rows) and stays in sync with the
    setup screen and exercise library. Difficulty also grades the room lighting —
-   warm gold for Easy, neutral for Medium, cool and dimmer for Hard — using a
-   tint gradient and color-adjust effect.
+   warm gold for Easy, neutral for Medium, cool and dimmer for Hard.
    Menu entries (use Up/Down and Enter, or the mouse): **Select exercise**
    (opens the exercise library below), **Prima Vista** (sight-reading
    practice), **Load custom** (pick a MusicXML file and open it in the setup
@@ -57,23 +53,19 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
    **play screen**; the saved mode decides whether it starts a guided run,
    arms first-note start or opens free practice (tuner-only falls back to
    guided). Press `Esc` or `[ ‹ Main menu ]` to return.
-   
+
    **Prima Vista** (from the main menu) is sight-reading practice. It opens a
    dedicated screen with a **LOWEST NOTE / HIGHEST NOTE** range selector
    (written notes, defaulting to the selected instrument's playable range and
    clamped to it) and four tiles: Whole, Lower, Middle and Upper register.
    Every run generates a new random 16-measure Easy exercise (no key signature,
-   4/4 quarter notes) and goes straight to the play screen auto-armed on the
-   first note. The full 16-measure sheet is engraved up front with fixed measure
-   positions; notes are revealed two measures at a time (current + one
-   look-ahead), and each finished measure fills in the next without reflowing or
-   moving earlier measures. Intervals start
-   adaptively from the register's width (up to a 3rd–4th) and grow by one
-   diatonic step per measure to an octave ceiling; F♯, C♯, B♭ and E♭ unlock at
-   measures 9, 11, 13 and 15 respectively, never mixing sharps and flats within
-   a measure. Each pitch appears at most twice per measure and consecutive
-   notes never repeat the same staff position. Progress is the best total score
-   as a percentage of the 420-point maximum: up to 320 note points plus a
+   4/4 quarter notes at 72 BPM) and goes straight to the play screen auto-armed
+   on the first note. The full sheet is engraved up front; notes are revealed
+   two measures at a time (current + one look-ahead), and each finished measure
+   fills in the next without reflowing or moving earlier measures. Intervals
+   start short and grow measure by measure toward an octave, with accidentals
+   introduced later in the round. Progress is the best total score as a
+   percentage of the 420-point maximum: up to 320 note points plus a
    100-point time bonus (each tile keeps its own best, recorded when a round
    completes). The 16 bars of 4/4 quarter notes at 72 BPM take **53.333 s**
    (64 quarter notes); the bonus stays +100 through that ideal time and drains
@@ -102,14 +94,13 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
    `[ Reset to defaults ]` clears them.
 5. During the session the **Settings** header button opens the full-screen
    **Settings menu** — it is bound to the same settings and changes are saved
-   too. The settings menu uses the main menu's practice-room backdrop and warm
-   glass styling: arrow selectors for **Tempo**, **Metronome** sound and
-   **Count-in**, plus a card with **Start/Stop Metronome** (press `Esc` or the
-   back button to leave). Difficulty is
+   too. It has arrow selectors for **Tempo**, **Metronome** sound and
+   **Count-in**, a **Note start** slider card with the 120 BPM note-value
+   ruler, and a card with **Start/Stop Metronome** (press `Esc` or the back
+   button to leave). Difficulty is
    chosen in the main menu and exercise library rather than here. The
    microphone starts automatically for practice and tuner sessions; there is no
-   on/off control for it. The play screen reuses the same warm header, sheet
-   frame and HUD styling with a plain dark stage behind the white page.
+   on/off control for it.
    `[ Setup ]` in the header returns to the setup screen;
    the top-left back button (`‹ Exercises` for a generated exercise,
    `‹ Main menu` otherwise, or `Esc`) returns to the exercise library or
@@ -173,6 +164,7 @@ Common options: `--score <file>` (also accepted as a positional argument),
 `--count-in 0|1|2|4` (accepted but ignored in first-note mode), `--difficulty easy|medium|hard`,
 `--start-click[=false]`, `--feedback[=false]`,
 `--note-cutoff <dbfs>` (note-level cutoff −48..0, default −30 dBFS),
+`--note-start-ms <ms>` (minimum stable pitch before a note counts, 20–250 ms, default 50 ms),
 `--theme light|dark`, `--zoom fit|<percent>`, `--ref-pitch <hz>`, `--autostart`,
 `--reset-settings`, `--no-save`, `--settings-file <path>`. Placeholder options
 (mic device, adjustable judging windows, dark theme, fixed zoom) are still
@@ -198,21 +190,27 @@ row selects the same setting, as does `--tuner-instrument` on the CLI), while th
 Hz readout stays at concert pitch.
 That selection also filters the shared mic pitch stream: pitches outside the
 instrument's usual playable range, frames below the note-level cutoff, and
-pitch readings that do not stay stable for at least 50 ms, are treated as
-silence and do not reach the tuner or practice scorer. The cutoff is the
-post-gain peak level in dBFS (default −30; range −48..0) and rejects button
-presses and breath noise that YIN would otherwise read as a quiet pitch. The
-level gauge shows the cutoff as a gold line: drag it (or click anywhere on the
-gauge) to change the threshold; the value is saved with the settings and can
-also be set with `--note-cutoff`. **Concert Pitch** leaves the range
-unrestricted. This rejects impossible or brief pitches, not environmental
-sounds that happen to fall within the instrument's range. The **Mic volume**
-slider drives the macOS system input volume (the Sound settings slider), so
-the level is set before the microphone itself clips — the gauge warns in red
-when it still does. It is left as set when the app quits and affects other
-apps. On other platforms the slider is unavailable; a software gain trim after
-capture can be set with `--mic-gain`. The cutoff is measured after that gain,
-so the gauge and cutoff line stay in the same units as the input audio.
+pitch readings that do not stay stable for at least the configured note-start
+time (20–250 ms, default 50 ms) are treated as silence and do not reach the
+tuner or practice scorer. The cutoff is the post-gain peak level in dBFS
+(default −30; range −48..0) and rejects button presses and breath noise that
+would otherwise read as a quiet pitch. The level gauge shows the cutoff as
+a gold line: drag it (or click anywhere on the gauge) to change the threshold;
+the value is saved with the settings and can also be set with `--note-cutoff`.
+The **Note start** slider sets the minimum stable-pitch time and shows the
+equivalent note values at 120 BPM (1/64, 1/32, 1/16 and 1/8 marks, plus a live
+“≈ 1/32 note at 120 BPM” readout, so the default 50 ms sits just under a 1/32
+note). It appears on both the tuner and the Settings menu, and can also be set
+with `--note-start-ms`. **Concert Pitch** leaves the range unrestricted. This
+rejects impossible or brief pitches, not
+environmental sounds that happen to fall within the instrument's range. The
+**Mic volume** slider drives the macOS system input volume (the Sound settings
+slider), so the level is set before the microphone itself clips — the gauge
+warns in red when it still does. It is left as set when the app quits and
+affects other apps. On other platforms the slider is unavailable; a software
+gain trim after capture can be set with `--mic-gain`. The cutoff is measured
+after that gain, so the gauge and cutoff line stay in the same units as the
+input audio.
 
 ## Scoring
 The attainable maximum depends on both **difficulty** and **piece length**:
@@ -250,103 +248,3 @@ slots, but the file aligner currently supplies silence for them rather than
 checking raw YIN detections. This avoids treating accompaniment or note decay in
 an exported mix as a played note, but means a note played during an offline rest
 is not detected as an error yet.
-
-## Audio-file Scoring (unit test / offline)
-`FilePitchDetector` runs YIN pitch detection over a WAV file, aligns detections to
-the score's expected note start times (nearest-in-time detection matching
-expected MIDI), and scores via `ScoringEngine`. It handles transposing
-instruments (e.g., baritone sax = down 21 semitones) automatically from the
-MusicXML `<transpose>` element. The included fixture (`the b on sax.mxl` + `the b
-on sax.mp3`, a recording of 16 notes) reaches its length-aware cap on Easy/Medium;
-its live timing does not satisfy Hard's ±30 ms window. Audio fixtures are stored
-as MP3 to avoid large binaries in git: use **MPEG-1 Layer III, 44.1 kHz, mono,
-64 kbps CBR**, so the existing `mp3spi` test dependency can decode them. The
-Flight of the Bumblebee fixture was converted from stereo/24 kHz with its ~100 ms
-lead-in trimmed, so its notes line up with the score at the default ±150 ms onset
-window. The test decodes fixture MP3s to 16-bit PCM WAV files in a temp directory
-first (it also down-mixes stereo to mono, should you add such a fixture).
-`MusicPieceScoringIntegrationTest` is parameterized over the `.mxl` + `.mp3`
-fixture pairs in `pieces()` — same assertions, different input and different
-expected results ("the b on sax" reaches 80/80; the Bumblebee take reaches
-500/500; "Pomp and Circumstance" (a direct score export) reaches 225/225, with
-rest slots currently assumed silent). A wrong-note case is checked for each
-pair, and a separate parameterized test prints the max scores (per difficulty)
-of every `.mxl` in `core/src/test/resources`; add a `PieceCase` entry when
-dropping in a new pair.
-
-To convert a recording into a compatible fixture (mono, 44.1 kHz, MP3 64 kbps CBR):
-
-```bash
-ffmpeg -i input.wav \
-  -vn -map_metadata -1 \
-  -ac 1 -ar 44100 \
-  -c:a libmp3lame -b:a 64k \
-  output.mp3
-```
-
-If the recording has a lead-in before the first note, trim it so the notes line up with the score's ticks (adjust `0.1` as needed; trim too much and the first note is lost — drop `-af` entirely when there is no lead-in):
-
-```bash
-ffmpeg -i input.mp3 \
-  -vn -map_metadata -1 \
-  -af "atrim=start=0.1,asetpts=PTS-STARTPTS" \
-  -ac 1 -ar 44100 \
-  -c:a libmp3lame -b:a 64k \
-  output.mp3
-```
-
-Check the result with `ffprobe -v error -show_entries stream=codec_name,sample_rate,channels,bit_rate -of default=noprint_wrappers=1 output.mp3` — expect `mp3`, `44100`, `1`, `~64000`.
-
-## Architecture
-- **core module**: Pure Java library for parsing and scoring
-- **desktop module**: JavaFX UI with sheet music rendering and audio input
-- **TarsosDSP**: Used for low-latency microphone capture, pitch detection and temporary WAV staging of scored runs
-- **jump3r**: Pure-Java LAME port that encodes a completed run's staged WAV when MP3 is exported (no external ffmpeg needed)
-
-## Setup Background Artwork
-
-A set of AI-generated background images for the main menu lives in
-`desktop/src/main/resources/com/learn2playmusic/desktop/backgrounds/`:
-
-- `base-loft-muse-scaled.jpg` — empty cozy studio room (generic / Concert Pitch fallback)
-- `instr-<instrument>.jpg` — the same room with one instrument on a stand:
-  `baritone-sax`, `alto-sax`, `tenor-sax`, `soprano-sax`, `clarinet`, `trumpet`,
-  `french-horn` (each also has a matching framed print of the instrument on the wall)
-
-They are static 3:2 images (1248×832), generated offline during development with
-OpenRouter's Image API (`meta/muse-image-2` for the room, `google/gemini-nano-banana-3`
-for the instrument edits) using `OPENROUTER_API_KEY`. The app never calls the API or
-needs the key at runtime. The exact prompts, models and reference-image chains used to
-produce them are recorded in `backgrounds/PROMPTS.md`; earlier exploratory variants are
-in the same folder.
-
-## Screenshot Verification
-Run with `-Ddemo.startup=true` to capture the main menu screen, or
-`-Ddemo.screenshot=true` to auto-start a session and capture the practice view:
-```
-mvn -q exec:java -pl desktop -Dexec.mainClass=com.learn2playmusic.desktop.Main -Ddemo.startup=true
-mvn -q exec:java -pl desktop -Dexec.mainClass=com.learn2playmusic.desktop.Main -Dexec.args="<file>" -Ddemo.screenshot=true
-```
-Add `-Ddemo.settings=true` to also open the settings menu, `-Ddemo.notes=true`
-to paint sample green/gray/red note feedback, `-Ddemo.exercises=true` to capture
-the exercise library, `-Ddemo.primaVista=true` to capture the Prima Vista
-picker, or `-Ddemo.tuner=true` to capture the tuner screen (with
-sample values).
-
-## Current Status
-✅ MusicXML loading and rendering
-✅ Microphone input with pitch detection  
-✅ Metronome with multiple sound variants  
-✅ Real-time scoring and streaks  
-✅ Offline audio-file scoring (MP3/WAV → length/difficulty-aware score)  
-✅ Transposing-instrument support (baritone sax: chromatic −9 + octave −1)  
-✅ Intuitive UI with all required controls
-✅ Viewport sizing fixed (no more right-edge clipping)
-✅ Completion summary, detailed per-note timing report, and on-demand MP3/MusicXML export
-
-## Next Steps (TODO markers are in the code)
-- Auto-detect tempo from the first 2 bars of audio (header currently reads the tempo from the score)
-- Drive the HUD mic meter from live RMS and show cents deviation (currently decorative)
-- Add a yellow "close" note color and duration scoring for Medium
-- Add a dark sheet-music theme toggle (the page is intentionally white)
-- Package as distributable JAR, implement drum detection support (future)

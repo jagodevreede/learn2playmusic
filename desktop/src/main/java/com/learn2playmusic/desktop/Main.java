@@ -240,9 +240,11 @@ public class Main extends Application {
         micInput.setGainDb(settings.hasCliOverride(SessionSettings.KEY_MIC_GAIN)
                 ? settings.getMicGainDb() : 0.0);
         micInput.setNoteCutoffDb(settings.getNoteCutoffDb());
+        micInput.setNoteStartMs(settings.getNoteStartMs());
         tunerView = new TunerView(settings.getTunerInstrument(), this::onTunerInstrumentChanged,
                 settings.getReferencePitchHz(), settings.getNoteCutoffDb(),
-                this::onNoteCutoffChanged, this::saveSettings);
+                settings.getNoteStartMs(),
+                this::onNoteCutoffChanged, this::onNoteStartMsChanged, this::saveSettings);
         micInput.addListener(tunerView);
         micInput.addLevelListener(tunerView);
 
@@ -508,6 +510,16 @@ public class Main extends Application {
                 settings.clearCliOverride(SessionSettings.KEY_COUNT_IN);
                 barsBefore = settings.getCountInBars();
                 updateCountInHeader();
+                saveSettings();
+            }
+
+            @Override
+            public void onNoteStartMsChanged(int noteStartMs) {
+                Main.this.onNoteStartMsChanged(noteStartMs);
+            }
+
+            @Override
+            public void onNoteStartCommitted() {
                 saveSettings();
             }
 
@@ -1057,6 +1069,16 @@ public class Main extends Application {
         if (micInput != null) micInput.setNoteCutoffDb(cutoffDb);
     }
 
+    /** Live update while dragging the note-start slider; committed/saved on release. */
+    private void onNoteStartMsChanged(int noteStartMs) {
+        settings.setNoteStartMs(noteStartMs);
+        settings.clearCliOverride(SessionSettings.KEY_NOTE_START_MS);
+        if (micInput != null) micInput.setNoteStartMs(noteStartMs);
+        if (tunerView != null && tunerView.getNoteStartMs() != noteStartMs) {
+            tunerView.setNoteStartMs(noteStartMs);
+        }
+    }
+
     /** Persist a main-menu difficulty change (also clears any CLI override). */
     private void onMenuDifficultyChanged(Difficulty difficulty) {
         settings.applyValue(SessionSettings.KEY_DIFFICULTY, difficulty.name());
@@ -1224,10 +1246,12 @@ public class Main extends Application {
         if (micInput != null) micInput.setGainDb(settings.getMicGainDb());
         if (micInput != null) micInput.setSelectedInstrument(settings.getTunerInstrument());
         if (micInput != null) micInput.setNoteCutoffDb(settings.getNoteCutoffDb());
+        if (micInput != null) micInput.setNoteStartMs(settings.getNoteStartMs());
         if (tunerView != null) tunerView.refreshSystemVolume();
         if (tunerView != null) tunerView.setInstrument(settings.getTunerInstrument());
         if (tunerView != null) tunerView.setReferencePitchHz(settings.getReferencePitchHz());
         if (tunerView != null) tunerView.setNoteCutoffDb(settings.getNoteCutoffDb());
+        if (tunerView != null) tunerView.setNoteStartMs(settings.getNoteStartMs());
         if (mainMenuView != null) {
             mainMenuView.setInstrument(settings.getTunerInstrument());
             mainMenuView.setDifficulty(settings.getDifficulty());

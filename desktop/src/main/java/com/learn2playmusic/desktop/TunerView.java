@@ -20,6 +20,7 @@ import javafx.util.StringConverter;
 
 import java.util.function.Consumer;
 import java.util.function.DoubleConsumer;
+import java.util.function.IntConsumer;
 
 /**
  * Chromatic tuner screen.
@@ -28,12 +29,14 @@ import java.util.function.DoubleConsumer;
  * note for each detected pitch, and shows how many cents sharp/flat it is.
  * The note shown is the written pitch for the selected instrument (see
  * {@link TransposingInstrument}); the frequency readout stays concert pitch.
- * Also hosts the mic-volume slider, live input gauge and a draggable note
- * cutoff line. The slider drives the macOS system input volume (see
+ * Also hosts the mic-volume slider, live input gauge, a draggable note
+ * cutoff line and a note-start slider with 120 BPM note-value markers. The
+ * volume slider drives the macOS system input volume (see
  * {@link SystemInputVolume}) so the level is dialled in before the ADC, where
  * clipping happens — a purely software gain afterwards could only turn a
  * clipped signal down. The cutoff is the post-gain peak level below which
- * pitch frames are ignored (button clicks, breath noise).
+ * pitch frames are ignored (button clicks, breath noise). The note-start
+ * slider sets how long a pitch must remain stable before it counts as a note.
  * All updates are throttled and marshalled onto the JavaFX thread.
  */
 public class TunerView extends VBox implements MicInput.PitchListener, MicInput.LevelListener {
@@ -71,12 +74,14 @@ public class TunerView extends VBox implements MicInput.PitchListener, MicInput.
             new Rectangle(2, LEVEL_METER_HEIGHT, Color.web(CUTOFF_COLOR));
     private final Rectangle cutoffKnob = new Rectangle(10, 10, Color.web(CUTOFF_COLOR));
     private final StackPane cutoffMarker = new StackPane(cutoffLine, cutoffKnob);
+    private final NoteStartControl noteStartControl;
     /** macOS system input volume, 0-100%. Position is synced from the OS. */
     private final Slider micSlider = new Slider(0, 100, 50);
     private final ChoiceBox<TransposingInstrument> instrumentBox = new ChoiceBox<>();
     private final Consumer<TransposingInstrument> onInstrumentChanged;
     private final DoubleConsumer onNoteCutoffChanged;
-    private final Runnable onNoteCutoffCommitted;
+    private final IntConsumer onNoteStartMsChanged;
+    private final Runnable onSettingsCommitted;
 
     /** Instrument whose written pitch is displayed instead of concert pitch. */
     private TransposingInstrument instrument;
@@ -110,17 +115,23 @@ public class TunerView extends VBox implements MicInput.PitchListener, MicInput.
                      Consumer<TransposingInstrument> onInstrumentChanged,
                      double referencePitchHz,
                      double initialNoteCutoffDb,
+                     int initialNoteStartMs,
                      DoubleConsumer onNoteCutoffChanged,
-                     Runnable onNoteCutoffCommitted) {
+                     IntConsumer onNoteStartMsChanged,
+                     Runnable onSettingsCommitted) {
         this.instrument = initialInstrument != null
                 ? initialInstrument : TransposingInstrument.DEFAULT;
         this.onInstrumentChanged = onInstrumentChanged != null
                 ? onInstrumentChanged : chosen -> { };
         this.onNoteCutoffChanged = onNoteCutoffChanged != null
                 ? onNoteCutoffChanged : db -> { };
-        this.onNoteCutoffCommitted = onNoteCutoffCommitted != null
-                ? onNoteCutoffCommitted : () -> { };
+        this.onNoteStartMsChanged = onNoteStartMsChanged != null
+                ? onNoteStartMsChanged : ms -> { };
+        this.onSettingsCommitted = onSettingsCommitted != null
+                ? onSettingsCommitted : () -> { };
         this.noteCutoffDb = SessionSettings.clampNoteCutoffDb(initialNoteCutoffDb);
+        this.noteStartControl = new NoteStartControl(
+                initialNoteStartMs, this.onNoteStartMsChanged, this.onSettingsCommitted);
         setReferencePitchHz(referencePitchHz);
         getStyleClass().add("tuner-screen");
         setAlignment(Pos.CENTER);
@@ -185,7 +196,7 @@ public class TunerView extends VBox implements MicInput.PitchListener, MicInput.
         levelMeter.setOnMouseReleased(e -> {
             if (!draggingCutoff) return;
             draggingCutoff = false;
-            onNoteCutoffCommitted.run();
+            onSettingsCommitted.run();
         });
 
         // Mic volume slider: drives the macOS system input volume so the
@@ -243,7 +254,7 @@ public class TunerView extends VBox implements MicInput.PitchListener, MicInput.
         instrumentBox.setValue(instrument);
         instrumentBox.setPrefWidth(260);
         Tooltip.install(instrumentBox, new Tooltip(
-                "Shows written pitch; filters out-of-range notes and requires 50 ms of stable pitch"));
+                "Shows written pitch and filters out-of-range notes"));
         instrumentBox.getSelectionModel().selectedItemProperty().addListener(
                 (obs, oldValue, newValue) -> {
                     if (syncingInstrument || newValue == null) return;
@@ -263,7 +274,8 @@ public class TunerView extends VBox implements MicInput.PitchListener, MicInput.
         VBox card = new VBox(14,
                 referencePitchLabel,
                 noteLabel, centsLabel, freqLabel, meter, ticks, statusLabel,
-                levelMeter, cutoffLabel, levelLabel, instrumentRow, volumeRow);
+                levelMeter, cutoffLabel, levelLabel, noteStartControl,
+                instrumentRow, volumeRow);
         card.getStyleClass().add("tuner-card");
         card.setAlignment(Pos.CENTER);
         card.setMaxWidth(Region.USE_PREF_SIZE);
@@ -367,6 +379,15 @@ public class TunerView extends VBox implements MicInput.PitchListener, MicInput.
 
     public double getNoteCutoffDb() {
         return noteCutoffDb;
+    }
+
+    /** Set the note-start duration programmatically (e.g. after a settings reset). */
+    public void setNoteStartMs(int noteStartMs) {
+        noteStartControl.setNoteStartMs(noteStartMs);
+    }
+
+    public int getNoteStartMs() {
+        return noteStartControl.getNoteStartMs();
     }
 
     /** Redraw the draggable cutoff marker and its label from {@link #noteCutoffDb}. */

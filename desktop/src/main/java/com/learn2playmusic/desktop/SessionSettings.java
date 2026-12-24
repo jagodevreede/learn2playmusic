@@ -58,6 +58,7 @@ public final class SessionSettings {
     public static final String KEY_REMEMBER = "remember";
     public static final String KEY_MIC_GAIN = "mic-gain";
     public static final String KEY_NOTE_CUTOFF = "note-cutoff";
+    public static final String KEY_NOTE_START_MS = "note-start-ms";
     public static final String KEY_TUNER_INSTRUMENT = "tuner-instrument";
     public static final String KEY_PRIMA_VISTA_LOW = "prima-vista-low";
     public static final String KEY_PRIMA_VISTA_HIGH = "prima-vista-high";
@@ -71,6 +72,11 @@ public final class SessionSettings {
     public static final double NOTE_CUTOFF_MIN_DB = -48.0;
     public static final double NOTE_CUTOFF_MAX_DB = 0.0;
     public static final double NOTE_CUTOFF_DEFAULT_DB = -30.0;
+
+    /** Range for the minimum stable-pitch duration before a note counts (ms). */
+    public static final int NOTE_START_MIN_MS = 20;
+    public static final int NOTE_START_MAX_MS = 250;
+    public static final int NOTE_START_DEFAULT_MS = 50;
 
     private static final int MAX_RECENT_SCORES = 5;
     /**
@@ -109,6 +115,8 @@ public final class SessionSettings {
     private double micGainDb = MIC_GAIN_DEFAULT_DB;
     /** Minimum post-gain peak level (dBFS) for a mic pitch frame to count as a note. */
     private double noteCutoffDb = NOTE_CUTOFF_DEFAULT_DB;
+    /** Minimum stable-pitch time before a detected pitch counts as a note. */
+    private int noteStartMs = NOTE_START_DEFAULT_MS;
     /** Instrument whose written pitch the tuner displays (baritone sax by default). */
     private TransposingInstrument tunerInstrument = TransposingInstrument.DEFAULT;
     /** Written MIDI range for Prima Vista; null means the instrument's full range. */
@@ -183,6 +191,7 @@ public final class SessionSettings {
         put(p, KEY_REMEMBER, Boolean.toString(remember));
         put(p, KEY_MIC_GAIN, UiFormatting.trimNumber(micGainDb));
         put(p, KEY_NOTE_CUTOFF, UiFormatting.trimNumber(noteCutoffDb));
+        put(p, KEY_NOTE_START_MS, Integer.toString(noteStartMs));
         if (primaVistaLowMidi != null) {
             put(p, KEY_PRIMA_VISTA_LOW, Integer.toString(primaVistaLowMidi));
         }
@@ -233,6 +242,7 @@ public final class SessionSettings {
         remember = source.remember;
         micGainDb = source.micGainDb;
         noteCutoffDb = source.noteCutoffDb;
+        noteStartMs = source.noteStartMs;
         tunerInstrument = source.tunerInstrument;
         primaVistaLowMidi = source.primaVistaLowMidi;
         primaVistaHighMidi = source.primaVistaHighMidi;
@@ -294,6 +304,8 @@ public final class SessionSettings {
                     MIC_GAIN_MIN_DB, MIC_GAIN_MAX_DB, "mic-gain");
             case KEY_NOTE_CUTOFF -> noteCutoffDb = parseDouble(value,
                     NOTE_CUTOFF_MIN_DB, NOTE_CUTOFF_MAX_DB, "note-cutoff");
+            case KEY_NOTE_START_MS -> noteStartMs = parseInt(value,
+                    NOTE_START_MIN_MS, NOTE_START_MAX_MS, "note-start-ms");
             case KEY_TUNER_INSTRUMENT ->
                     tunerInstrument = parseEnum(TransposingInstrument.class, value);
             case KEY_PRIMA_VISTA_LOW ->
@@ -474,11 +486,18 @@ public final class SessionSettings {
     public double getMicGainDb() { return micGainDb; }
     public double getNoteCutoffDb() { return noteCutoffDb; }
     public void setNoteCutoffDb(double db) { noteCutoffDb = clampNoteCutoffDb(db); }
+    public int getNoteStartMs() { return noteStartMs; }
+    public void setNoteStartMs(int ms) { noteStartMs = clampNoteStartMs(ms); }
 
     /** Clamp a cutoff value into the supported dBFS range; non-finite falls back to the default. */
     public static double clampNoteCutoffDb(double db) {
         if (!Double.isFinite(db)) return NOTE_CUTOFF_DEFAULT_DB;
         return Math.max(NOTE_CUTOFF_MIN_DB, Math.min(NOTE_CUTOFF_MAX_DB, db));
+    }
+
+    /** Clamp a note-start duration into the supported millisecond range. */
+    public static int clampNoteStartMs(int ms) {
+        return Math.max(NOTE_START_MIN_MS, Math.min(NOTE_START_MAX_MS, ms));
     }
 
     public TransposingInstrument getTunerInstrument() { return tunerInstrument; }

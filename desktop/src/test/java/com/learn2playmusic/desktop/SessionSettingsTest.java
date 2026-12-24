@@ -32,6 +32,8 @@ class SessionSettingsTest {
         assertEquals(0.0, s.getMicGainDb());
         assertEquals(TransposingInstrument.BARITONE_SAX, s.getTunerInstrument());
         assertEquals(SessionSettings.NOTE_CUTOFF_DEFAULT_DB, s.getNoteCutoffDb());
+        assertEquals(SessionSettings.NOTE_START_DEFAULT_MS, s.getNoteStartMs());
+        assertEquals(50, s.getNoteStartMs());
     }
 
     @Test
@@ -47,6 +49,7 @@ class SessionSettingsTest {
         s.applyValue(SessionSettings.KEY_ZOOM, "180");
         s.applyValue(SessionSettings.KEY_MIC_GAIN, "-9");
         s.applyValue(SessionSettings.KEY_NOTE_CUTOFF, "-34.5");
+        s.applyValue(SessionSettings.KEY_NOTE_START_MS, "120");
         s.applyValue(SessionSettings.KEY_TUNER_INSTRUMENT, "tenor-sax");
         s.rememberScore("/tmp/example.mxl");
         s.save(file);
@@ -63,6 +66,7 @@ class SessionSettingsTest {
         assertEquals(180, loaded.getZoomPercent());
         assertEquals(-9.0, loaded.getMicGainDb());
         assertEquals(-34.5, loaded.getNoteCutoffDb());
+        assertEquals(120, loaded.getNoteStartMs());
         assertEquals(TransposingInstrument.TENOR_SAX, loaded.getTunerInstrument());
         assertEquals("/tmp/example.mxl", loaded.getScorePath());
         assertEquals(1, loaded.getRecentScores().size());
@@ -118,7 +122,26 @@ class SessionSettingsTest {
         assertThrows(IllegalArgumentException.class,
                 () -> s.applyValue(SessionSettings.KEY_NOTE_CUTOFF, "NaN"));
         assertThrows(IllegalArgumentException.class,
+                () -> s.applyValue(SessionSettings.KEY_NOTE_START_MS, "19"));
+        assertThrows(IllegalArgumentException.class,
+                () -> s.applyValue(SessionSettings.KEY_NOTE_START_MS, "251"));
+        assertThrows(IllegalArgumentException.class,
+                () -> s.applyValue(SessionSettings.KEY_NOTE_START_MS, "fast"));
+        assertThrows(IllegalArgumentException.class,
                 () -> s.applyValue("unknown", "1"));
+    }
+
+    @Test
+    void noteStartSetterClampsToSupportedRange() {
+        SessionSettings s = SessionSettings.defaults();
+        s.setNoteStartMs(20);
+        assertEquals(20, s.getNoteStartMs());
+        s.setNoteStartMs(250);
+        assertEquals(250, s.getNoteStartMs());
+        s.setNoteStartMs(5);
+        assertEquals(SessionSettings.NOTE_START_MIN_MS, s.getNoteStartMs());
+        s.setNoteStartMs(900);
+        assertEquals(SessionSettings.NOTE_START_MAX_MS, s.getNoteStartMs());
     }
 
     @Test
@@ -142,6 +165,7 @@ class SessionSettingsTest {
         s.applyValue(SessionSettings.KEY_REMEMBER, "false");
         s.applyValue(SessionSettings.KEY_MIC_GAIN, "-9");
         s.applyValue(SessionSettings.KEY_NOTE_CUTOFF, "-36");
+        s.applyValue(SessionSettings.KEY_NOTE_START_MS, "140");
         s.applyValue(SessionSettings.KEY_TUNER_INSTRUMENT, "alto-sax");
         s.markCliOverride(SessionSettings.KEY_DIFFICULTY);
         s.save(file);
@@ -166,6 +190,7 @@ class SessionSettingsTest {
         assertEquals(defaults.isRemember(), s.isRemember());
         assertEquals(defaults.getMicGainDb(), s.getMicGainDb());
         assertEquals(defaults.getNoteCutoffDb(), s.getNoteCutoffDb());
+        assertEquals(defaults.getNoteStartMs(), s.getNoteStartMs());
         assertEquals(TransposingInstrument.BARITONE_SAX, s.getTunerInstrument());
         assertNull(s.getScorePath());
         assertNull(s.getExerciseId());
