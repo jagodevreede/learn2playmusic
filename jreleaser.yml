@@ -55,5 +55,7 @@ distributions:
         platform: 'osx-aarch_64'
       - path: '{{artifactsDir}}/Learn2PlayMusic-linux-x86_64-{{projectVersion}}.tar.gz'
         platform: 'linux-x86_64'
+      - path: '{{artifactsDir}}/Learn2PlayMusic-linux-aarch64-{{projectVersion}}.tar.gz'
+        platform: 'linux-aarch_64'
       - path: '{{artifactsDir}}/Learn2PlayMusic-windows-x86_64-{{projectVersion}}.zip'
         platform: 'windows-x86_64'

@@ -34,7 +34,7 @@
         <dependency>
             <groupId>org.openjfx</groupId>
             <artifactId>javafx-controls</artifactId>
-            <version>21.0.2</version>
+            <version>25.0.5.1</version>
         </dependency>
         <!-- Sheetmusic4J FX Viewer (JavaFX) -->
         <dependency>
@@ -46,7 +46,7 @@
         <dependency>
             <groupId>org.openjfx</groupId>
             <artifactId>javafx-swing</artifactId>
-            <version>21.0.2</version>
+            <version>25.0.5.1</version>
         </dependency>
 
         <!-- JUnit 5 for settings/CLI tests -->

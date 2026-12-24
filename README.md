@@ -18,7 +18,7 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
 - **Temporary audio staging**: scored runs keep a private temporary WAV for on-demand export; there is no recording button, automatic MP3 saving, or saved take file
 
 ## Setup
-- Java 21+ (built and tested with Zulu 25.0.3) and Maven 3.10+
+- Java 23+ (JavaFX 25 requires JDK 23+; built and tested with Zulu 25.0.3) and Maven 3.10+
 - Run `mvn -q install` from the repo root before launching to build both modules
   and install `core` for the desktop module. Repeat this after changing `core`:
   `mvn -q test` builds the reactor but does not refresh the installed snapshot
@@ -27,13 +27,13 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
 
 ### Build a self-contained desktop app
 
-On macOS or Linux with JDK 21+ (which includes `jpackage`) and Maven:
+On macOS or Linux with JDK 23+ (which includes `jpackage`; built and tested with JDK 25) and Maven:
 
 ```bash
 ./scripts/package-desktop.sh
 ```
 
-On Windows in PowerShell with JDK 21+ and Maven:
+On Windows in PowerShell with JDK 23+ (built and tested with JDK 25) and Maven:
 
 ```powershell
 ./scripts/package-windows.ps1
@@ -46,6 +46,7 @@ Each build targets the host OS and architecture. Users do not need Java.
 | Intel macOS | `Learn2PlayMusic-osx-x86_64-1.0.0.dmg` |
 | Apple Silicon macOS | `Learn2PlayMusic-osx-aarch64-1.0.0.dmg` |
 | Linux x86_64 | `Learn2PlayMusic-linux-x86_64-1.0.0.tar.gz` — extract and run `Learn2PlayMusic/bin/Learn2PlayMusic` |
+| Linux ARM64 | `Learn2PlayMusic-linux-aarch64-1.0.0.tar.gz` — extract and run `Learn2PlayMusic/bin/Learn2PlayMusic` |
 | Windows x86_64 | `Learn2PlayMusic-windows-x86_64-1.0.0.zip` — extract and run `Learn2PlayMusic\Learn2PlayMusic.exe` |
 
 The unpacked app image is also left in `target/package/` (`Learn2PlayMusic.app`
@@ -60,24 +61,25 @@ on macOS, `Learn2PlayMusic` on Windows and Linux).
 - The builds are self-contained but unsigned. On macOS Gatekeeper may require
   allowing a downloaded app under System Settings → Privacy & Security; on
   Windows SmartScreen may show a warning. On first microphone use the OS asks
-  for microphone permission.
+  for microphone permission. Linux ARM64 uses JavaFX's provided (not
+  officially supported) aarch64 artifacts; there is no Windows ARM64 build.
 
 ### Latest main build
 
 Every push to `main` (except markdown-only changes) runs the automatically
-triggered **Latest Build** workflow. It builds all four platforms from the
+triggered **Latest Build** workflow. It builds all five platforms from the
 current `1.0.0-SNAPSHOT` Maven version and JReleaser updates the rolling
-prerelease tagged `latest` with the DMGs, Linux `.tar.gz`, Windows `.zip` and
-their SHA-256 checksum. Concurrent runs cancel older ones. Trigger it manually
-from Actions → Latest Build → Run workflow. The bundle version is `1.0.0`;
-change the snapshot version in the POMs (format `x.y.z-SNAPSHOT`, first number
-at least 1) to publish a new snapshot version.
+prerelease tagged `latest` with the DMGs, Linux `.tar.gz` archives, Windows
+`.zip` and their SHA-256 checksum. Concurrent runs cancel older ones. Trigger
+it manually from Actions → Latest Build → Run workflow. The bundle version is
+`1.0.0`; change the snapshot version in the POMs (format `x.y.z-SNAPSHOT`,
+first number at least 1) to publish a new snapshot version.
 
 ### Publish a GitHub release
 
 Run the manually triggered **Release** workflow from the GitHub Actions tab
 and enter a version such as `1.0.0` (no leading `v`; the first number must be
-at least 1). The workflow builds all four platform packages and runs JReleaser
+at least 1). The workflow builds all five platform packages and runs JReleaser
 1.27.0, which creates tag `v<version>` and a GitHub release named
 `Learn2Play Music <version>` containing the packages and their SHA-256
 checksum. Configuration lives in `jreleaser.yml`.

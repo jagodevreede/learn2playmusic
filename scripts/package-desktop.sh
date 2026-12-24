@@ -32,15 +32,18 @@ case "$OS:$ARCH" in
   Linux:x86_64 | Linux:amd64)
     PLATFORM="linux-x86_64"
     ;;
+  Linux:aarch64 | Linux:arm64)
+    PLATFORM="linux-aarch64"
+    ;;
   *)
-    echo "error: unsupported platform '$OS $ARCH' (supported: macOS x86_64/aarch64 and Linux x86_64)." >&2
+    echo "error: unsupported platform '$OS $ARCH' (supported: macOS x86_64/aarch64, Linux x86_64/aarch64)." >&2
     exit 1
     ;;
 esac
 
 for tool in mvn java jpackage jar tar; do
   if ! command -v "$tool" >/dev/null 2>&1; then
-    echo "error: '$tool' is required (use JDK 21+, which includes jpackage)." >&2
+    echo "error: '$tool' is required (use JDK 23+, which includes jpackage)." >&2
     exit 1
   fi
 done

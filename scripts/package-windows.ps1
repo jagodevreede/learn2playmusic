@@ -1,5 +1,5 @@
 # Build a self-contained Windows app image and ZIP with jpackage.
-# Run from PowerShell with JDK 21+ on PATH (which includes jpackage) and Maven.
+# Run from PowerShell with JDK 23+ on PATH (which includes jpackage) and Maven.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
@@ -17,7 +17,7 @@ if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
 }
 foreach ($tool in @('mvn', 'java', 'jpackage', 'jar')) {
   if (-not (Get-Command -Name $tool -ErrorAction SilentlyContinue)) {
-    throw "'$tool' is required (use JDK 21+, which includes jpackage)."
+    throw "'$tool' is required (use JDK 23+, which includes jpackage)."
   }
 }
 
