@@ -126,6 +126,16 @@ class CliOptionsTest {
     }
 
     @Test
+    void noteCutoffOptionIsParsed() {
+        CliOptions cli = CliOptions.parse(new String[]{"--note-cutoff", "-25.5"});
+        assertFalse(cli.hasErrors());
+        SessionSettings s = SessionSettings.defaults();
+        cli.applyTo(s);
+        assertEquals(-25.5, s.getNoteCutoffDb());
+        assertTrue(s.hasCliOverride(SessionSettings.KEY_NOTE_CUTOFF));
+    }
+
+    @Test
     void tunerInstrumentOptionIsParsed() {
         CliOptions cli = CliOptions.parse(new String[]{"--tuner-instrument", "alto-sax"});
         assertFalse(cli.hasErrors());
@@ -158,9 +168,9 @@ class CliOptionsTest {
     void reportsInvalidValuesAtParseTime() {
         CliOptions cli = CliOptions.parse(new String[]{
                 "--tempo", "999", "--count-in", "3", "--mic-gain", "NaN",
-                "--record=maybe"});
+                "--note-cutoff", "12", "--record=maybe"});
         assertTrue(cli.hasErrors());
-        assertEquals(4, cli.errors.size());
+        assertEquals(5, cli.errors.size());
         assertTrue(cli.overrides.isEmpty());
     }
 

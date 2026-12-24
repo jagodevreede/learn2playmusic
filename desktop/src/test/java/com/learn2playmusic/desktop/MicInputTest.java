@@ -2,6 +2,7 @@ package com.learn2playmusic.desktop;
 
 import be.tarsos.dsp.AudioEvent;
 import be.tarsos.dsp.io.TarsosDSPAudioFormat;
+import be.tarsos.dsp.pitch.PitchDetectionResult;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -90,6 +91,47 @@ class MicInputTest {
 
         assertTrue(levels.get(0).inputClipping());
         assertEquals(-12.0, levels.get(0).peakDbfs(), 1e-3);
+    }
+
+    @Test
+    void pitchFrameMustPassNoteCutoffRangeAndPitchChecks() {
+        MicInput mic = new MicInput();
+        mic.setSelectedInstrument(TransposingInstrument.BARITONE_SAX);
+        mic.setNoteCutoffDb(-30.0);
+
+        PitchDetectionResult result = new PitchDetectionResult();
+        result.setPitched(true);
+        result.setPitch(146.83f);  // sounding D3, inside baritone range
+        result.setProbability(0.95f);
+
+        assertTrue(mic.acceptsPitch(result, -30.0), "exactly at cutoff is accepted");
+        assertTrue(mic.acceptsPitch(result, -20.0));
+        assertFalse(mic.acceptsPitch(result, -30.1), "below cutoff is ignored");
+
+        mic.setNoteCutoffDb(-20.0);
+        assertFalse(mic.acceptsPitch(result, -25.0), "dragged cutoff takes effect");
+        assertTrue(mic.acceptsPitch(result, -19.5));
+
+        result.setPitched(false);
+        assertFalse(mic.acceptsPitch(result, -10.0), "unpitched frame is ignored");
+
+        result.setPitched(true);
+        result.setPitch(60.0f);  // below baritone low A (written), out of range
+        assertFalse(mic.acceptsPitch(result, -10.0), "out-of-range pitch is ignored");
+    }
+
+    @Test
+    void noteCutoffSetterClampsToSupportedRange() {
+        MicInput mic = new MicInput();
+        assertEquals(SessionSettings.NOTE_CUTOFF_DEFAULT_DB, mic.getNoteCutoffDb());
+        mic.setNoteCutoffDb(-34.5);
+        assertEquals(-34.5, mic.getNoteCutoffDb());
+        mic.setNoteCutoffDb(-100.0);
+        assertEquals(SessionSettings.NOTE_CUTOFF_MIN_DB, mic.getNoteCutoffDb());
+        mic.setNoteCutoffDb(12.0);
+        assertEquals(SessionSettings.NOTE_CUTOFF_MAX_DB, mic.getNoteCutoffDb());
+        mic.setNoteCutoffDb(Double.NaN);
+        assertEquals(SessionSettings.NOTE_CUTOFF_DEFAULT_DB, mic.getNoteCutoffDb());
     }
 
     @Test

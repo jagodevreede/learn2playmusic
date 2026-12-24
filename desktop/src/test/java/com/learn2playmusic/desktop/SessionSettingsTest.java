@@ -32,6 +32,7 @@ class SessionSettingsTest {
         assertEquals("", s.getRecordDir());
         assertEquals(0.0, s.getMicGainDb());
         assertEquals(TransposingInstrument.BARITONE_SAX, s.getTunerInstrument());
+        assertEquals(SessionSettings.NOTE_CUTOFF_DEFAULT_DB, s.getNoteCutoffDb());
     }
 
     @Test
@@ -48,6 +49,7 @@ class SessionSettingsTest {
         s.applyValue(SessionSettings.KEY_RECORD, "true");
         s.applyValue(SessionSettings.KEY_RECORD_DIR, "/tmp/takes");
         s.applyValue(SessionSettings.KEY_MIC_GAIN, "-9");
+        s.applyValue(SessionSettings.KEY_NOTE_CUTOFF, "-34.5");
         s.applyValue(SessionSettings.KEY_TUNER_INSTRUMENT, "tenor-sax");
         s.rememberScore("/tmp/example.mxl");
         s.save(file);
@@ -65,6 +67,7 @@ class SessionSettingsTest {
         assertTrue(loaded.isRecord());
         assertEquals("/tmp/takes", loaded.getRecordDir());
         assertEquals(-9.0, loaded.getMicGainDb());
+        assertEquals(-34.5, loaded.getNoteCutoffDb());
         assertEquals(TransposingInstrument.TENOR_SAX, loaded.getTunerInstrument());
         assertEquals("/tmp/example.mxl", loaded.getScorePath());
         assertEquals(1, loaded.getRecentScores().size());
@@ -114,6 +117,12 @@ class SessionSettingsTest {
         assertThrows(IllegalArgumentException.class,
                 () -> s.applyValue(SessionSettings.KEY_REF_PITCH, "NaN"));
         assertThrows(IllegalArgumentException.class,
+                () -> s.applyValue(SessionSettings.KEY_NOTE_CUTOFF, "1"));
+        assertThrows(IllegalArgumentException.class,
+                () -> s.applyValue(SessionSettings.KEY_NOTE_CUTOFF, "-49"));
+        assertThrows(IllegalArgumentException.class,
+                () -> s.applyValue(SessionSettings.KEY_NOTE_CUTOFF, "NaN"));
+        assertThrows(IllegalArgumentException.class,
                 () -> s.applyValue("unknown", "1"));
     }
 
@@ -139,6 +148,7 @@ class SessionSettingsTest {
         s.applyValue(SessionSettings.KEY_RECORD, "true");
         s.applyValue(SessionSettings.KEY_RECORD_DIR, "/tmp/takes");
         s.applyValue(SessionSettings.KEY_MIC_GAIN, "-9");
+        s.applyValue(SessionSettings.KEY_NOTE_CUTOFF, "-36");
         s.applyValue(SessionSettings.KEY_TUNER_INSTRUMENT, "alto-sax");
         s.markCliOverride(SessionSettings.KEY_DIFFICULTY);
         s.save(file);
@@ -164,6 +174,7 @@ class SessionSettingsTest {
         assertEquals(defaults.isRecord(), s.isRecord());
         assertEquals(defaults.getRecordDir(), s.getRecordDir());
         assertEquals(defaults.getMicGainDb(), s.getMicGainDb());
+        assertEquals(defaults.getNoteCutoffDb(), s.getNoteCutoffDb());
         assertEquals(TransposingInstrument.BARITONE_SAX, s.getTunerInstrument());
         assertNull(s.getScorePath());
         assertNull(s.getExerciseId());

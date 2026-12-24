@@ -23,6 +23,7 @@ public final class CliOptions {
             SessionSettings.KEY_TIMING_MS, SessionSettings.KEY_MIC_DEVICE,
             SessionSettings.KEY_REF_PITCH, SessionSettings.KEY_THEME, SessionSettings.KEY_ZOOM,
             SessionSettings.KEY_RECORD_DIR, SessionSettings.KEY_MIC_GAIN,
+            SessionSettings.KEY_NOTE_CUTOFF,
             SessionSettings.KEY_TUNER_INSTRUMENT);
 
     private static final Set<String> BOOLEAN_KEYS = Set.of(
@@ -175,6 +176,7 @@ public final class CliOptions {
                   --timing-ms <n>           Timing window (placeholder until scoring is wired)
                   --mic-device <name>       Input device (placeholder until device selection is wired)
                   --mic-gain <dB>           Software gain trim after capture, -24..+12 dB (default: 0)
+                  --note-cutoff <dBFS>      Minimum post-gain peak level for notes, -48..0 (default: -30)
                   --ref-pitch <hz>          Tuner reference pitch 400-500 (default: 440)
                   --tuner-instrument <name> Written pitch on tuner: baritone-sax (default), alto-sax,
                                             tenor-sax, soprano-sax, clarinet, trumpet, horn, concert

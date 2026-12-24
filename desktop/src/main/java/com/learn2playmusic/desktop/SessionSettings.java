@@ -59,6 +59,7 @@ public final class SessionSettings {
     public static final String KEY_RECORD = "record";
     public static final String KEY_RECORD_DIR = "record-dir";
     public static final String KEY_MIC_GAIN = "mic-gain";
+    public static final String KEY_NOTE_CUTOFF = "note-cutoff";
     public static final String KEY_TUNER_INSTRUMENT = "tuner-instrument";
     public static final String KEY_PRIMA_VISTA_LOW = "prima-vista-low";
     public static final String KEY_PRIMA_VISTA_HIGH = "prima-vista-high";
@@ -67,6 +68,11 @@ public final class SessionSettings {
     public static final double MIC_GAIN_MIN_DB = -24.0;
     public static final double MIC_GAIN_MAX_DB = 12.0;
     public static final double MIC_GAIN_DEFAULT_DB = 0.0;
+
+    /** Post-gain peak-level range for the minimum note cutoff (dBFS). */
+    public static final double NOTE_CUTOFF_MIN_DB = -48.0;
+    public static final double NOTE_CUTOFF_MAX_DB = 0.0;
+    public static final double NOTE_CUTOFF_DEFAULT_DB = -30.0;
 
     private static final int MAX_RECENT_SCORES = 5;
 
@@ -100,6 +106,8 @@ public final class SessionSettings {
     private String recordDir = "";
     /** Software gain trim in dB after capture (default 0 dB; set via --mic-gain). The tuner slider drives the macOS system input volume instead. */
     private double micGainDb = MIC_GAIN_DEFAULT_DB;
+    /** Minimum post-gain peak level (dBFS) for a mic pitch frame to count as a note. */
+    private double noteCutoffDb = NOTE_CUTOFF_DEFAULT_DB;
     /** Instrument whose written pitch the tuner displays (baritone sax by default). */
     private TransposingInstrument tunerInstrument = TransposingInstrument.DEFAULT;
     /** Written MIDI range for Prima Vista; null means the instrument's full range. */
@@ -166,6 +174,7 @@ public final class SessionSettings {
         put(p, KEY_RECORD, Boolean.toString(record));
         put(p, KEY_RECORD_DIR, recordDir);
         put(p, KEY_MIC_GAIN, UiFormatting.trimNumber(micGainDb));
+        put(p, KEY_NOTE_CUTOFF, UiFormatting.trimNumber(noteCutoffDb));
         if (primaVistaLowMidi != null) {
             put(p, KEY_PRIMA_VISTA_LOW, Integer.toString(primaVistaLowMidi));
         }
@@ -217,6 +226,7 @@ public final class SessionSettings {
         record = source.record;
         recordDir = source.recordDir;
         micGainDb = source.micGainDb;
+        noteCutoffDb = source.noteCutoffDb;
         tunerInstrument = source.tunerInstrument;
         primaVistaLowMidi = source.primaVistaLowMidi;
         primaVistaHighMidi = source.primaVistaHighMidi;
@@ -278,6 +288,8 @@ public final class SessionSettings {
             case KEY_RECORD_DIR -> recordDir = value;
             case KEY_MIC_GAIN -> micGainDb = parseDouble(value,
                     MIC_GAIN_MIN_DB, MIC_GAIN_MAX_DB, "mic-gain");
+            case KEY_NOTE_CUTOFF -> noteCutoffDb = parseDouble(value,
+                    NOTE_CUTOFF_MIN_DB, NOTE_CUTOFF_MAX_DB, "note-cutoff");
             case KEY_TUNER_INSTRUMENT ->
                     tunerInstrument = parseEnum(TransposingInstrument.class, value);
             case KEY_PRIMA_VISTA_LOW ->
@@ -459,6 +471,15 @@ public final class SessionSettings {
     public String getRecordDir() { return recordDir; }
     public void setRecordDir(String recordDir) { this.recordDir = recordDir; }
     public double getMicGainDb() { return micGainDb; }
+    public double getNoteCutoffDb() { return noteCutoffDb; }
+    public void setNoteCutoffDb(double db) { noteCutoffDb = clampNoteCutoffDb(db); }
+
+    /** Clamp a cutoff value into the supported dBFS range; non-finite falls back to the default. */
+    public static double clampNoteCutoffDb(double db) {
+        if (!Double.isFinite(db)) return NOTE_CUTOFF_DEFAULT_DB;
+        return Math.max(NOTE_CUTOFF_MIN_DB, Math.min(NOTE_CUTOFF_MAX_DB, db));
+    }
+
     public TransposingInstrument getTunerInstrument() { return tunerInstrument; }
 
     /** Effective Prima Vista written range, clamped to the selected instrument. */

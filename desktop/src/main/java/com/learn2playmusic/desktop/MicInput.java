@@ -29,9 +29,11 @@ import java.util.function.Consumer;
  * Captures microphone audio and detects pitch for saxophone.
  * <p>
  * This class uses TarsosDSP for low-latency audio capture and pitch detection.
- * Pitches are range-filtered for the selected instrument and must remain stable
- * for at least 50 ms before listeners receive them. A short run of unpitched
- * frames emits a silence event so listeners can reset their note/silence state.
+ * Pitches are range-filtered for the selected instrument, must be at or above
+ * the configurable post-gain note-level cutoff, and must remain stable for at
+ * least 50 ms before listeners receive them. A short run of unpitched or
+ * below-cutoff frames emits a silence event so listeners can reset their
+ * note/silence state.
  */
 public class MicInput {
 
@@ -49,13 +51,17 @@ public class MicInput {
 
     private AudioDispatcher dispatcher;
     private RecordingProcessor recorder;
-    private final GainLevelProcessor gainProcessor = new GainLevelProcessor(this::notifyLevel);
+    private final GainLevelProcessor gainProcessor = new GainLevelProcessor(this::handleLevel);
     private final List<PitchListener> listeners = new CopyOnWriteArrayList<>();
     private final List<LevelListener> levelListeners = new CopyOnWriteArrayList<>();
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final PitchDurationGate pitchDurationGate = new PitchDurationGate();
     /** Shared input range selected in the tuner; read on the audio thread. */
     private volatile TransposingInstrument selectedInstrument = TransposingInstrument.DEFAULT;
+    /** Minimum post-gain peak level (dBFS) for a pitch frame to count as a note. */
+    private volatile double noteCutoffDbfs = SessionSettings.NOTE_CUTOFF_DEFAULT_DB;
+    /** Latest post-gain peak level from the event currently being processed. */
+    private volatile double currentPeakDbfs = -96.0;
 
     private volatile int unpitchedFrames = 0;
     private volatile boolean silenceNotified = true;
@@ -154,6 +160,7 @@ public class MicInput {
         if (running.get()) return;
         unpitchedFrames = 0;
         silenceNotified = true;
+        currentPeakDbfs = -96.0;
         pitchDurationGate.reset();
 
         try {
@@ -173,11 +180,10 @@ public class MicInput {
                     SAMPLE_RATE, BUFFER_SIZE, new PitchDetectionHandler() {
                 @Override
                 public void handlePitch(PitchDetectionResult pitchDetectionResult, AudioEvent audioEvent) {
-                    float pitch = pitchDetectionResult.getPitch();
-                    boolean pitched = pitchDetectionResult.isPitched()
-                            && selectedInstrument.canPlaySoundingFrequency(pitch);
+                    boolean pitched = acceptsPitch(pitchDetectionResult, currentPeakDbfs);
 
                     if (pitched) {
+                        float pitch = pitchDetectionResult.getPitch();
                         unpitchedFrames = 0;
                         long timestampNs = System.nanoTime();
                         List<PitchDurationGate.PitchSample> released = pitchDurationGate.accept(
@@ -286,6 +292,34 @@ public class MicInput {
         for (LevelListener listener : levelListeners) {
             listener.onLevel(level);
         }
+    }
+
+    /** Track the latest gained peak before the YIN callback runs for the same event. */
+    private void handleLevel(Level level) {
+        currentPeakDbfs = level.peakDbfs();
+        notifyLevel(level);
+    }
+
+    /**
+     * Whether a YIN frame is a usable note detection: pitched, within the
+     * selected instrument's range and at/above the configured note cutoff.
+     */
+    boolean acceptsPitch(PitchDetectionResult pitchDetectionResult, double peakDbfs) {
+        if (pitchDetectionResult == null || !pitchDetectionResult.isPitched()) return false;
+        float pitch = pitchDetectionResult.getPitch();
+        return pitch > 0
+                && peakDbfs >= noteCutoffDbfs
+                && selectedInstrument.canPlaySoundingFrequency(pitch);
+    }
+
+    /** Set the minimum post-gain peak level (dBFS) required for pitch detections. */
+    public void setNoteCutoffDb(double cutoffDb) {
+        noteCutoffDbfs = SessionSettings.clampNoteCutoffDb(cutoffDb);
+    }
+
+    /** Current minimum post-gain peak level (dBFS) required for pitch detections. */
+    public double getNoteCutoffDb() {
+        return noteCutoffDbfs;
     }
 
     /**

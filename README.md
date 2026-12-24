@@ -7,8 +7,9 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
 - **Generated exercise library**: 15 built-in scale, chromatic, arpeggio and octave-jump levels generated from code, grouped into exercise types with numbered level tiles, staff previews and best-progress bars
 - **Prima Vista sight-reading**: a main-menu mode with 4 register tiles (Whole / Lower / Middle / Upper), a player-selectable written range, and fresh random 16-measure Easy rounds (auto-armed on the first note; fixed full-length sheet filled in progressively)
 - **Real-time Pitch Detection**: Uses microphone input with TarsosDSP for saxophone detection
-- **Pitch filtering**: Ignores pitches outside the selected instrument's usual playable range and transients that do not
-  hold a stable pitch for 50 ms
+- **Pitch filtering**: Ignores pitches outside the selected instrument's usual playable range, input below the
+  configurable note-level cutoff (default −30 dBFS peak after gain; rejects button presses and breath noise),
+  and transients that do not hold a stable pitch for 50 ms
 - **Metronome**: Built-in metronome with adjustable tempo for timing practice
 - **Sound Variants**: CLICK, KICK, RIMSHOT, WOODBLOCK, COWBELL sounds
 - **Scoring System**: length-aware maximum (500/750/1000 by difficulty) with a live streak multiplier
@@ -156,6 +157,7 @@ Common options: `--score <file>` (also accepted as a positional argument),
 `--count-in 0|1|2|4` (accepted but ignored in first-note mode), `--difficulty easy|medium|hard`,
 `--start-click[=false]`, `--feedback[=false]`, `--record[=false]`,
 `--record-dir <folder>` (skips the folder prompt for that run),
+`--note-cutoff <dbfs>` (note-level cutoff −48..0, default −30 dBFS),
 `--theme light|dark`, `--zoom fit|<percent>`, `--ref-pitch <hz>`, `--autostart`,
 `--reset-settings`, `--no-save`, `--settings-file <path>`. Placeholder options
 (mic device, adjustable judging windows, dark theme, fixed zoom) are still
@@ -180,17 +182,22 @@ the instrument picked in the dropdown (Baritone Saxophone by default; the main m
 row selects the same setting, as does `--tuner-instrument` on the CLI), while the
 Hz readout stays at concert pitch.
 That selection also filters the shared mic pitch stream: pitches outside the
-instrument's usual playable range, and pitch readings that do not stay stable
-for at least 50 ms, are treated as silence and do not reach the tuner or
-practice scorer.
-**Concert Pitch** leaves the range unrestricted. This rejects impossible or
-brief pitches, not environmental sounds that happen to fall within the
-instrument's range. The **Mic volume** slider drives
-the macOS system input volume (the Sound settings slider), so the level is
-set before the microphone itself clips — the gauge warns in red when it
-still does. It is left as set when the app quits and affects other apps.
-On other platforms the slider is unavailable; a software gain trim after
-capture can be set with `--mic-gain`.
+instrument's usual playable range, frames below the note-level cutoff, and
+pitch readings that do not stay stable for at least 50 ms, are treated as
+silence and do not reach the tuner or practice scorer. The cutoff is the
+post-gain peak level in dBFS (default −30; range −48..0) and rejects button
+presses and breath noise that YIN would otherwise read as a quiet pitch. The
+level gauge shows the cutoff as a gold line: drag it (or click anywhere on the
+gauge) to change the threshold; the value is saved with the settings and can
+also be set with `--note-cutoff`. **Concert Pitch** leaves the range
+unrestricted. This rejects impossible or brief pitches, not environmental
+sounds that happen to fall within the instrument's range. The **Mic volume**
+slider drives the macOS system input volume (the Sound settings slider), so
+the level is set before the microphone itself clips — the gauge warns in red
+when it still does. It is left as set when the app quits and affects other
+apps. On other platforms the slider is unavailable; a software gain trim after
+capture can be set with `--mic-gain`. The cutoff is measured after that gain,
+so the gauge and cutoff line stay in the same units as the input audio.
 
 ## Scoring
 The attainable maximum depends on both **difficulty** and **piece length**:

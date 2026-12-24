@@ -203,8 +203,10 @@ public class Main extends Application {
         // attenuate on top of the system volume and starve pitch detection.
         micInput.setGainDb(settings.hasCliOverride(SessionSettings.KEY_MIC_GAIN)
                 ? settings.getMicGainDb() : 0.0);
+        micInput.setNoteCutoffDb(settings.getNoteCutoffDb());
         tunerView = new TunerView(settings.getTunerInstrument(), this::onTunerInstrumentChanged,
-                settings.getReferencePitchHz());
+                settings.getReferencePitchHz(), settings.getNoteCutoffDb(),
+                this::onNoteCutoffChanged, this::saveSettings);
         micInput.addListener(tunerView);
         micInput.addLevelListener(tunerView);
 
@@ -1089,6 +1091,13 @@ public class Main extends Application {
         saveSettings();
     }
 
+    /** Live update while dragging the tuner cutoff line; committed/saved on release. */
+    private void onNoteCutoffChanged(double cutoffDb) {
+        settings.setNoteCutoffDb(cutoffDb);
+        settings.clearCliOverride(SessionSettings.KEY_NOTE_CUTOFF);
+        if (micInput != null) micInput.setNoteCutoffDb(cutoffDb);
+    }
+
     /** Persist a main-menu difficulty change (also clears any CLI override). */
     private void onMenuDifficultyChanged(Difficulty difficulty) {
         settings.applyValue(SessionSettings.KEY_DIFFICULTY, difficulty.name());
@@ -1192,9 +1201,11 @@ public class Main extends Application {
         syncPanelFromSettings();
         if (micInput != null) micInput.setGainDb(settings.getMicGainDb());
         if (micInput != null) micInput.setSelectedInstrument(settings.getTunerInstrument());
+        if (micInput != null) micInput.setNoteCutoffDb(settings.getNoteCutoffDb());
         if (tunerView != null) tunerView.refreshSystemVolume();
         if (tunerView != null) tunerView.setInstrument(settings.getTunerInstrument());
         if (tunerView != null) tunerView.setReferencePitchHz(settings.getReferencePitchHz());
+        if (tunerView != null) tunerView.setNoteCutoffDb(settings.getNoteCutoffDb());
         if (mainMenuView != null) {
             mainMenuView.setInstrument(settings.getTunerInstrument());
             mainMenuView.setDifficulty(settings.getDifficulty());

@@ -3,10 +3,12 @@ package com.learn2playmusic.desktop;
 import com.learn2playmusic.core.music.PitchMath;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
+import javafx.scene.Cursor;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.Slider;
 import javafx.scene.control.Tooltip;
+import javafx.scene.input.MouseButton;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -17,6 +19,7 @@ import javafx.scene.shape.Rectangle;
 import javafx.util.StringConverter;
 
 import java.util.function.Consumer;
+import java.util.function.DoubleConsumer;
 
 /**
  * Chromatic tuner screen.
@@ -25,10 +28,12 @@ import java.util.function.Consumer;
  * note for each detected pitch, and shows how many cents sharp/flat it is.
  * The note shown is the written pitch for the selected instrument (see
  * {@link TransposingInstrument}); the frequency readout stays concert pitch.
- * Also hosts the mic-volume slider and live input gauge. The slider drives
- * the macOS system input volume (see {@link SystemInputVolume}) so the level
- * is dialled in before the ADC, where clipping happens — a purely
- * software gain afterwards could only turn a clipped signal down.
+ * Also hosts the mic-volume slider, live input gauge and a draggable note
+ * cutoff line. The slider drives the macOS system input volume (see
+ * {@link SystemInputVolume}) so the level is dialled in before the ADC, where
+ * clipping happens — a purely software gain afterwards could only turn a
+ * clipped signal down. The cutoff is the post-gain peak level below which
+ * pitch frames are ignored (button clicks, breath noise).
  * All updates are throttled and marshalled onto the JavaFX thread.
  */
 public class TunerView extends VBox implements MicInput.PitchListener, MicInput.LevelListener {
@@ -43,9 +48,12 @@ public class TunerView extends VBox implements MicInput.PitchListener, MicInput.
     private static final long UPDATE_INTERVAL_MS = 50;
     /** Full-scale deflection of the meter. */
     private static final double METER_RANGE_CENTS = 50.0;
-    private static final double METER_WIDTH = 540.0;
+    static final double METER_WIDTH = 540.0;
     /** Gauge spans this many dB below full scale (0 = clipping). */
     private static final double GAUGE_RANGE_DB = 48.0;
+    private static final double LEVEL_METER_HEIGHT = 26.0;
+    private static final double CUTOFF_MARKER_WIDTH = 10.0;
+    private static final String CUTOFF_COLOR = "#e0ad4a";
     private static final long LEVEL_UPDATE_INTERVAL_MS = 50;
     private static final long CLIP_HOLD_MS = 1500;
 
@@ -55,18 +63,29 @@ public class TunerView extends VBox implements MicInput.PitchListener, MicInput.
     private final Label statusLabel = label("Play a sustained note", "tuner-hint");
     private final Label referencePitchLabel = label("", "tuner-hint");
     private final Label levelLabel = label("Input level \u2014 play a note", "tuner-hint");
+    private final Label cutoffLabel = label("", "tuner-cutoff");
     private final Label percentLabel = label("\u2014%", "tuner-freq");
     private final Rectangle needle = new Rectangle(4, 26, Color.web("#414548"));
     private final Rectangle levelFill = new Rectangle(0, 12, Color.web("#414548"));
+    private final Rectangle cutoffLine =
+            new Rectangle(2, LEVEL_METER_HEIGHT, Color.web(CUTOFF_COLOR));
+    private final Rectangle cutoffKnob = new Rectangle(10, 10, Color.web(CUTOFF_COLOR));
+    private final StackPane cutoffMarker = new StackPane(cutoffLine, cutoffKnob);
     /** macOS system input volume, 0-100%. Position is synced from the OS. */
     private final Slider micSlider = new Slider(0, 100, 50);
     private final ChoiceBox<TransposingInstrument> instrumentBox = new ChoiceBox<>();
     private final Consumer<TransposingInstrument> onInstrumentChanged;
+    private final DoubleConsumer onNoteCutoffChanged;
+    private final Runnable onNoteCutoffCommitted;
 
     /** Instrument whose written pitch is displayed instead of concert pitch. */
     private TransposingInstrument instrument;
     /** Tuning reference for A4 (Hz); drives the frequency-to-note conversion. */
     private double referencePitchHz = 440.0;
+    /** Current draggable note-level cutoff in dBFS. */
+    private double noteCutoffDb;
+    /** True while the cutoff marker is being dragged. */
+    private boolean draggingCutoff = false;
     /** True while the dropdown is set programmatically; suppresses the callback. */
     private boolean syncingInstrument = false;
 
@@ -89,11 +108,19 @@ public class TunerView extends VBox implements MicInput.PitchListener, MicInput.
 
     public TunerView(TransposingInstrument initialInstrument,
                      Consumer<TransposingInstrument> onInstrumentChanged,
-                     double referencePitchHz) {
+                     double referencePitchHz,
+                     double initialNoteCutoffDb,
+                     DoubleConsumer onNoteCutoffChanged,
+                     Runnable onNoteCutoffCommitted) {
         this.instrument = initialInstrument != null
                 ? initialInstrument : TransposingInstrument.DEFAULT;
         this.onInstrumentChanged = onInstrumentChanged != null
                 ? onInstrumentChanged : chosen -> { };
+        this.onNoteCutoffChanged = onNoteCutoffChanged != null
+                ? onNoteCutoffChanged : db -> { };
+        this.onNoteCutoffCommitted = onNoteCutoffCommitted != null
+                ? onNoteCutoffCommitted : () -> { };
+        this.noteCutoffDb = SessionSettings.clampNoteCutoffDb(initialNoteCutoffDb);
         setReferencePitchHz(referencePitchHz);
         getStyleClass().add("tuner-screen");
         setAlignment(Pos.CENTER);
@@ -129,14 +156,37 @@ public class TunerView extends VBox implements MicInput.PitchListener, MicInput.
             ticks.getChildren().addAll(spacer, tick(value));
         }
 
-        // Input-level gauge: peak level after the software gain.
+        // Input-level gauge: peak level after the software gain, with a
+        // draggable cutoff line at the minimum level accepted as a note.
         Region levelTrack = new Region();
         levelTrack.getStyleClass().add("tuner-track");
         levelTrack.setPrefSize(METER_WIDTH, 12);
         levelTrack.setMaxSize(METER_WIDTH, 12);
-        StackPane levelMeter = new StackPane(levelTrack, levelFill);
-        levelMeter.setPrefSize(METER_WIDTH, 12);
+        cutoffMarker.setPrefSize(CUTOFF_MARKER_WIDTH, LEVEL_METER_HEIGHT);
+        cutoffMarker.setMaxSize(CUTOFF_MARKER_WIDTH, LEVEL_METER_HEIGHT);
+        cutoffMarker.setMouseTransparent(true);
+        StackPane levelMeter = new StackPane(levelTrack, levelFill, cutoffMarker);
+        levelMeter.setPrefSize(METER_WIDTH, LEVEL_METER_HEIGHT);
+        levelMeter.setMaxSize(METER_WIDTH, LEVEL_METER_HEIGHT);
+        levelMeter.setCursor(Cursor.H_RESIZE);
         StackPane.setAlignment(levelFill, Pos.CENTER_LEFT);
+        StackPane.setAlignment(cutoffMarker, Pos.CENTER_LEFT);
+        Tooltip.install(levelMeter, new Tooltip(
+                "Drag the line to set the note cutoff: sounds below it are ignored"));
+        levelMeter.setOnMousePressed(e -> {
+            if (e.getButton() != MouseButton.PRIMARY) return;
+            draggingCutoff = true;
+            updateCutoffFromGaugeX(e.getX());
+        });
+        levelMeter.setOnMouseDragged(e -> {
+            if (!draggingCutoff) return;
+            updateCutoffFromGaugeX(e.getX());
+        });
+        levelMeter.setOnMouseReleased(e -> {
+            if (!draggingCutoff) return;
+            draggingCutoff = false;
+            onNoteCutoffCommitted.run();
+        });
 
         // Mic volume slider: drives the macOS system input volume so the
         // level is set before the ADC. Writes are coalesced on a worker
@@ -213,12 +263,13 @@ public class TunerView extends VBox implements MicInput.PitchListener, MicInput.
         VBox card = new VBox(14,
                 referencePitchLabel,
                 noteLabel, centsLabel, freqLabel, meter, ticks, statusLabel,
-                levelMeter, levelLabel, instrumentRow, volumeRow);
+                levelMeter, cutoffLabel, levelLabel, instrumentRow, volumeRow);
         card.getStyleClass().add("tuner-card");
         card.setAlignment(Pos.CENTER);
         card.setMaxWidth(Region.USE_PREF_SIZE);
 
         getChildren().add(card);
+        updateCutoffVisuals();
         refreshSystemVolume();
     }
 
@@ -308,6 +359,53 @@ public class TunerView extends VBox implements MicInput.PitchListener, MicInput.
         rerenderLastNote();
     }
 
+    /** Set the note cutoff programmatically (e.g. after a settings reset) without firing callbacks. */
+    public void setNoteCutoffDb(double cutoffDb) {
+        noteCutoffDb = SessionSettings.clampNoteCutoffDb(cutoffDb);
+        updateCutoffVisuals();
+    }
+
+    public double getNoteCutoffDb() {
+        return noteCutoffDb;
+    }
+
+    /** Redraw the draggable cutoff marker and its label from {@link #noteCutoffDb}. */
+    private void updateCutoffVisuals() {
+        cutoffLabel.setText("Note cutoff: " + formatCutoffDb(noteCutoffDb)
+                + " \u2014 drag the line to change");
+        double x = gaugeFraction(noteCutoffDb) * METER_WIDTH;
+        double markerX = Math.max(CUTOFF_MARKER_WIDTH / 2.0,
+                Math.min(METER_WIDTH - CUTOFF_MARKER_WIDTH / 2.0, x));
+        cutoffMarker.setTranslateX(markerX - CUTOFF_MARKER_WIDTH / 2.0);
+    }
+
+    /** Horizontal gauge fraction for a peak level in dBFS (0 = left/-48, 1 = right/0). */
+    static double gaugeFraction(double dbfs) {
+        return Math.max(0.0, Math.min(1.0,
+                (dbfs + GAUGE_RANGE_DB) / GAUGE_RANGE_DB));
+    }
+
+    /** Convert a pointer x position on the level meter to a quantised cutoff. */
+    static double cutoffDbfsFromGaugeX(double x) {
+        double fraction = Math.max(0.0, Math.min(1.0, x / METER_WIDTH));
+        double raw = fraction * GAUGE_RANGE_DB - GAUGE_RANGE_DB;
+        double clamped = SessionSettings.clampNoteCutoffDb(raw);
+        return Math.round(clamped * 2.0) / 2.0;
+    }
+
+    /** Drag the cutoff line live: update the UI, mic gate and settings model. */
+    private void updateCutoffFromGaugeX(double x) {
+        double cutoff = cutoffDbfsFromGaugeX(x);
+        if (Math.abs(cutoff - noteCutoffDb) < 1e-9) return;
+        noteCutoffDb = cutoff;
+        updateCutoffVisuals();
+        onNoteCutoffChanged.accept(noteCutoffDb);
+    }
+
+    static String formatCutoffDb(double db) {
+        return UiFormatting.trimNumber(db) + " dBFS";
+    }
+
     /** Re-render the currently shown note under the (new) instrument's transposition. */
     private void rerenderLastNote() {
         if (lastConcertMidi >= 0 && lastFreqHz > 0) {
@@ -350,8 +448,7 @@ public class TunerView extends VBox implements MicInput.PitchListener, MicInput.
         shownPeakDb = Math.max(level.peakDbfs(), shownPeakDb - 2.0);
         boolean clipping = System.currentTimeMillis() < clipHoldUntilMs;
 
-        double fraction = Math.max(0.0,
-                Math.min(1.0, (shownPeakDb + GAUGE_RANGE_DB) / GAUGE_RANGE_DB));
+        double fraction = gaugeFraction(shownPeakDb);
         levelFill.setWidth(fraction * METER_WIDTH);
 
         String color;
@@ -366,6 +463,9 @@ public class TunerView extends VBox implements MicInput.PitchListener, MicInput.
         } else if (shownPeakDb <= -48.0) {
             color = "#414548";
             text = "Input level \u2014 play a note";
+        } else if (shownPeakDb < noteCutoffDb) {
+            color = AMBER;
+            text = "Below note cutoff (" + formatCutoffDb(noteCutoffDb) + ") \u2014 ignored";
         } else if (shownPeakDb < -30.0) {
             color = AMBER;
             text = "Very quiet \u2014 turn Mic volume up";
