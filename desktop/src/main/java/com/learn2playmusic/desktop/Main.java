@@ -2,6 +2,10 @@ package com.learn2playmusic.desktop;
 
 import com.learn2playmusic.core.exercise.Exercise;
 import com.learn2playmusic.core.exercise.ExerciseCatalog;
+import com.learn2playmusic.core.exercise.ExerciseNote;
+import com.learn2playmusic.core.exercise.PrimaVistaGenerator;
+import com.learn2playmusic.core.exercise.PrimaVistaLevel;
+import com.learn2playmusic.core.exercise.PrimaVistaRange;
 import com.learn2playmusic.core.model.Note;
 import com.learn2playmusic.core.model.Score;
 import com.learn2playmusic.core.parser.MusicXmlParser;
@@ -64,7 +68,7 @@ import java.util.Optional;
  */
 public class Main extends Application {
 
-    private enum Screen { MENU, EXERCISES, STARTUP, PRACTICE, TUNER, SETTINGS }
+    private enum Screen { MENU, EXERCISES, PRIMA_VISTA, STARTUP, PRACTICE, TUNER, SETTINGS }
 
     /** ARMED means the run is waiting for the player's first note. */
     private enum RunState { IDLE, ARMED, RUNNING }
@@ -78,9 +82,14 @@ public class Main extends Application {
     private StartupView startupView;
     private MainMenuView mainMenuView;
     private ExerciseMenuView exerciseMenuView;
+    private PrimaVistaMenuView primaVistaMenuView;
     private SettingsMenuView settingsMenuView;
     /** Generated exercise currently loaded into the scorer, or null for custom files. */
     private String loadedExerciseId;
+    /** Full 16-measure Prima Vista exercise when one is loaded, for two-bar chunk viewing. */
+    private Exercise loadedPrimaVistaExercise;
+    /** Zero-based measure index at which the current Prima Vista view chunk starts. */
+    private int primaVistaViewStartMeasure = 0;
     private boolean progressDirty;
     private BorderPane header;
     private Button setupBtn;
@@ -212,12 +221,15 @@ public class Main extends Application {
                 this::openExerciseLibrary);
         mainMenuView = new MainMenuView(settings.getTunerInstrument(), settings.getDifficulty(),
                 this::onTunerInstrumentChanged, this::onMenuDifficultyChanged,
-                this::openExerciseLibrary, this::loadCustomFromMenu,
+                this::openExerciseLibrary, this::openPrimaVista, this::loadCustomFromMenu,
                 this::openMenuSettings, this::openTunerFromMenu, this::exitApp);
         exerciseMenuView = new ExerciseMenuView(
                 this::selectExercise, this::showMainMenu,
                 this::onMenuDifficultyChanged,
                 settings::getExerciseProgressPercent);
+        primaVistaMenuView = new PrimaVistaMenuView(settings,
+                this::selectPrimaVista, this::showMainMenu,
+                settings::getExerciseProgressPercent, this::saveSettings);
         settingsMenuView = new SettingsMenuView(settings, createSettingsMenuListener());
 
         // ---------- Header -------------------------------------------------
@@ -256,12 +268,13 @@ public class Main extends Application {
 
         // Screen switcher: menu, exercise library, setup, practice, tuner and settings share the window.
         StackPane screens = new StackPane(practiceCenter, tunerView, startupView,
-                exerciseMenuView, mainMenuView, settingsMenuView);
+                exerciseMenuView, primaVistaMenuView, mainMenuView, settingsMenuView);
         VBox.setVgrow(screens, Priority.ALWAYS);
         StackPane footers = new StackPane(practiceFooter, tunerFooter);
         setNodeVisible(tunerView, false);
         setNodeVisible(tunerFooter, false);
         setNodeVisible(settingsMenuView, false);
+        setNodeVisible(primaVistaMenuView, false);
 
         VBox panel = new VBox(0, header, screens, footers);
         panel.getStyleClass().add("app-panel");
@@ -317,6 +330,15 @@ public class Main extends Application {
                 javafx.animation.PauseTransition pause =
                         new javafx.animation.PauseTransition(javafx.util.Duration.millis(600));
                 pause.setOnFinished(e -> takeSnapshot(snapshotPath("exercises.png").toString()));
+                pause.play();
+            });
+        }
+        if (Boolean.getBoolean("demo.primaVista")) {
+            Platform.runLater(() -> {
+                showScreen(Screen.PRIMA_VISTA);
+                javafx.animation.PauseTransition pause =
+                        new javafx.animation.PauseTransition(javafx.util.Duration.millis(600));
+                pause.setOnFinished(e -> takeSnapshot(snapshotPath("prima-vista.png").toString()));
                 pause.play();
             });
         }
@@ -384,8 +406,13 @@ public class Main extends Application {
         playBtn.getStyleClass().add("primary-button");
         playBtn.setDisable(true);
         playBtn.setOnAction(e -> {
-            if (activeMode == SessionSettings.Mode.FIRST_NOTE) armFirstNoteRun();
-            else startPlayThrough();
+            if (isLoadedPrimaVista() && runState == RunState.IDLE) {
+                startPrimaVistaReplay();
+            } else if (activeMode == SessionSettings.Mode.FIRST_NOTE) {
+                armFirstNoteRun();
+            } else {
+                startPlayThrough();
+            }
         });
 
         stopBtn = new Button("[ \u25A0 Stop ]");
@@ -572,6 +599,11 @@ public class Main extends Application {
             setTooltipText(backBtn, "Return to the previous screen (Esc)");
             return;
         }
+        if (isLoadedPrimaVista()) {
+            backBtn.setText("\u2039  Prima Vista");
+            setTooltipText(backBtn, "Back to the Prima Vista screen (Esc)");
+            return;
+        }
         boolean exercises = isGeneratedExerciseSelected();
         backBtn.setText(exercises ? "\u2039  Exercises" : "\u2039  Main menu");
         setTooltipText(backBtn, exercises
@@ -588,9 +620,10 @@ public class Main extends Application {
         }
     }
 
-    /** Return from the play screen to the library or main menu, matching Setup's back rule. */
+    /** Return from the play screen to the library, Prima Vista screen or main menu. */
     private void goBackFromPractice() {
-        if (isGeneratedExerciseSelected()) showScreen(Screen.EXERCISES);
+        if (isLoadedPrimaVista()) showScreen(Screen.PRIMA_VISTA);
+        else if (isGeneratedExerciseSelected()) showScreen(Screen.EXERCISES);
         else showScreen(Screen.MENU);
     }
 
@@ -702,9 +735,15 @@ public class Main extends Application {
         showScreen(Screen.EXERCISES);
     }
 
+    /** Main menu: Prima Vista opens the sight-reading range/register picker. */
+    private void openPrimaVista() {
+        showScreen(Screen.PRIMA_VISTA);
+    }
+
     /** Exercise library: materialise the level and go straight into the play screen. */
     private void selectExercise(Exercise exercise) {
         try {
+            loadedPrimaVistaExercise = null;
             Path file = ExerciseStore.write(exercise, settings.getTunerInstrument());
             settings.selectExercise(exercise.id(), file.toString());
             // Tuner-only is not an exercise session mode; picking a level starts practice.
@@ -718,10 +757,87 @@ public class Main extends Application {
         }
     }
 
+    /** Exercise library: start a fresh random Prima Vista run, always first-note armed and Easy. */
+    private void selectPrimaVista(PrimaVistaLevel level) {
+        if (level == null) return;
+        settings.selectExercise(level.id(), "");
+        settings.setMode(SessionSettings.Mode.FIRST_NOTE);
+        settings.applyValue(SessionSettings.KEY_DIFFICULTY, Difficulty.EASY.name());
+        startSession();
+    }
+
+    private static boolean isPrimaVistaId(String id) {
+        return PrimaVistaLevel.isPrimaVistaId(id);
+    }
+
+    private boolean isLoadedPrimaVista() {
+        return loadedPrimaVistaExercise != null && loadedExerciseId != null
+                && loadedExerciseId.equals(loadedPrimaVistaExercise.id())
+                && isPrimaVistaId(loadedExerciseId);
+    }
+
+    private boolean isPrimaVistaSelected() {
+        return settings != null
+                && !settings.hasCliOverride(SessionSettings.KEY_SCORE)
+                && PrimaVistaLevel.fromId(settings.getExerciseId()).isPresent();
+    }
+
+    /**
+     * Generate a fresh random Prima Vista round for the currently selected
+     * level/range/instrument, write its full 16-measure file and update settings.
+     */
+    private boolean prepareFreshPrimaVistaExercise() {
+        java.util.Optional<PrimaVistaLevel> levelOpt =
+                PrimaVistaLevel.fromId(settings.getExerciseId());
+        if (levelOpt.isEmpty()) return false;
+        PrimaVistaLevel level = levelOpt.get();
+        PrimaVistaRange range = settings.getPrimaVistaRange(settings.getTunerInstrument());
+        Exercise exercise = PrimaVistaGenerator.generate(level, range, new java.util.Random());
+        try {
+            Path file = ExerciseStore.write(exercise, settings.getTunerInstrument());
+            settings.selectExercise(level.id(), file.toString());
+            loadedPrimaVistaExercise = exercise;
+            return true;
+        } catch (IOException ex) {
+            System.err.println("Could not generate Prima Vista exercise: " + ex.getMessage());
+            return false;
+        }
+    }
+
+    /** Play button in Prima Vista: every run gets a new random 16 measures. */
+    private void startPrimaVistaReplay() {
+        if (runState != RunState.IDLE || !isPrimaVistaSelected()) return;
+        activeMode = SessionSettings.Mode.FIRST_NOTE;
+        settings.setMode(SessionSettings.Mode.FIRST_NOTE);
+        settings.applyValue(SessionSettings.KEY_DIFFICULTY, Difficulty.EASY.name());
+        if (!prepareFreshPrimaVistaExercise()) {
+            statusLabel.setText("Could not generate Prima Vista exercise");
+            return;
+        }
+        String score = settings.getScorePath();
+        if (score == null || score.isBlank()) return;
+        loadedExerciseId = settings.getExerciseId();
+        progressDirty = false;
+        syncPanelFromSettings();
+        loadFileFrom(new File(score));
+        saveSettings();
+        if (micInput == null || !micInput.isRunning()) startMic();
+        armFirstNoteRun();
+    }
+
     /** Recreate the selected exercise after the instrument (transposition) changes. */
     private void regenerateSelectedExercise() {
         String id = settings.getExerciseId();
         if (id == null || settings.hasCliOverride(SessionSettings.KEY_SCORE)) return;
+        if (isPrimaVistaId(id)) {
+            if (PrimaVistaLevel.fromId(id).isEmpty()) {
+                settings.clearExerciseSelection();
+                loadedPrimaVistaExercise = null;
+            } else {
+                prepareFreshPrimaVistaExercise();
+            }
+            return;
+        }
         Optional<Exercise> exercise = ExerciseCatalog.find(id);
         if (exercise.isEmpty()) {
             settings.clearExerciseSelection();
@@ -740,6 +856,14 @@ public class Main extends Application {
         if (settings.hasCliOverride(SessionSettings.KEY_SCORE)) return;
         String id = settings.getExerciseId();
         if (id == null) return;
+        if (isPrimaVistaId(id)) {
+            if (PrimaVistaLevel.fromId(id).isEmpty()) {
+                settings.clearExerciseSelection();
+                return;
+            }
+            prepareFreshPrimaVistaExercise();
+            return;
+        }
         Optional<Exercise> exercise = ExerciseCatalog.find(id);
         if (exercise.isEmpty()) {
             settings.clearExerciseSelection();
@@ -764,6 +888,7 @@ public class Main extends Application {
         settings.clearCliOverride(SessionSettings.KEY_SCORE);
         settings.rememberScore(selectedFile.getAbsolutePath());
         loadedExerciseId = null;
+        loadedPrimaVistaExercise = null;
         saveSettings();
         showScreen(Screen.STARTUP);
         startupView.setStatus("Score selected \u2014 press Start session when ready");
@@ -822,14 +947,16 @@ public class Main extends Application {
         tunerActive = screen == Screen.TUNER;
         boolean menu = screen == Screen.MENU;
         boolean library = screen == Screen.EXERCISES;
+        boolean primaVista = screen == Screen.PRIMA_VISTA;
         boolean startup = screen == Screen.STARTUP;
         boolean settingsScreen = screen == Screen.SETTINGS;
 
         setNodeVisible(mainMenuView, menu);
         setNodeVisible(exerciseMenuView, library);
+        setNodeVisible(primaVistaMenuView, primaVista);
         setNodeVisible(startupView, startup);
         setNodeVisible(settingsMenuView, settingsScreen);
-        setNodeVisible(header, !startup && !menu && !library && !settingsScreen);
+        setNodeVisible(header, !startup && !menu && !library && !primaVista && !settingsScreen);
         setNodeVisible(practiceCenter, screen == Screen.PRACTICE);
         setNodeVisible(practiceFooter, screen == Screen.PRACTICE);
         setNodeVisible(tunerView, tunerActive);
@@ -853,6 +980,14 @@ public class Main extends Application {
             exerciseMenuView.focusExercise(settings.getExerciseId());
             exerciseMenuView.refresh();
             exerciseMenuView.requestLibraryFocus();
+            return;
+        }
+        if (primaVista) {
+            primaVistaMenuView.setInstrument(settings.getTunerInstrument());
+            primaVistaMenuView.setDifficulty(settings.getDifficulty());
+            primaVistaMenuView.refresh();
+            primaVistaMenuView.focusExercise(settings.getExerciseId());
+            primaVistaMenuView.requestViewFocus();
             return;
         }
         if (startup) {
@@ -1052,6 +1187,7 @@ public class Main extends Application {
         settings.resetToDefaults();
         progressDirty = false;
         loadedExerciseId = null;
+        loadedPrimaVistaExercise = null;
         if (cli != null) cli.overrides.clear();
         saveSettings();
         syncPanelFromSettings();
@@ -1120,7 +1256,17 @@ public class Main extends Application {
     /** Apply everything configured on the setup screen and start the session. */
     private void startSession() {
         if (currentScreen != Screen.STARTUP && currentScreen != Screen.MENU
-                && currentScreen != Screen.EXERCISES) return;
+                && currentScreen != Screen.EXERCISES
+                && currentScreen != Screen.PRIMA_VISTA) return;
+
+        if (isPrimaVistaSelected()) {
+            settings.setMode(SessionSettings.Mode.FIRST_NOTE);
+            settings.applyValue(SessionSettings.KEY_DIFFICULTY, Difficulty.EASY.name());
+            if (!prepareFreshPrimaVistaExercise()) {
+                startupView.setStatus("Could not generate Prima Vista exercise.");
+                return;
+            }
+        }
 
         SessionSettings.Mode mode = settings.getMode();
         activeMode = mode;
@@ -1218,14 +1364,19 @@ public class Main extends Application {
             }
 
             // 2) Render the sheet music (page color stays white).
-            sheetMusicView.clearAllHighlights();
-            sheetMusicView.load(path, title, score.getTempoBpm());
-            // Feedback indices come from the scorer's pitched-only note list.
-            List<Note> pitchedNotes = new ArrayList<>();
-            for (Note note : expectedNotes) {
-                if (!note.isRest) pitchedNotes.add(note);
+            if (isLoadedPrimaVista()) {
+                primaVistaViewStartMeasure = 0;
+                loadPrimaVistaChunkView(0);
+            } else {
+                sheetMusicView.clearAllHighlights();
+                sheetMusicView.load(path, title, score.getTempoBpm());
+                // Feedback indices come from the scorer's pitched-only note list.
+                List<Note> pitchedNotes = new ArrayList<>();
+                for (Note note : expectedNotes) {
+                    if (!note.isRest) pitchedNotes.add(note);
+                }
+                noteElements = sheetMusicView.mapNotesToElements(pitchedNotes, divisions);
             }
-            noteElements = sheetMusicView.mapNotesToElements(pitchedNotes, divisions);
 
             // Prepare mic pitch detection for this score (the tuner keeps listening).
             if (pitchListener != null) {
@@ -1254,6 +1405,42 @@ public class Main extends Application {
 
     }
 
+    /**
+     * Render the visible Prima Vista chunk: the current measure plus one
+     * look-ahead measure (or just the last measure on measure 16).
+     */
+    private void loadPrimaVistaChunkView(int startMeasure) {
+        if (loadedPrimaVistaExercise == null) return;
+        int notesPerMeasure = PrimaVistaGenerator.NOTES_PER_MEASURE;
+        int fromNote = startMeasure * notesPerMeasure;
+        int endMeasure = Math.min(PrimaVistaGenerator.MEASURE_COUNT,
+                startMeasure + PrimaVistaGenerator.VISIBLE_MEASURES);
+        int toNote = endMeasure * notesPerMeasure;
+        try {
+            List<ExerciseNote> chunkNotes = loadedPrimaVistaExercise.notes()
+                    .subList(fromNote, toNote);
+            Exercise chunk = new Exercise(loadedPrimaVistaExercise.id(),
+                    loadedPrimaVistaExercise.title(), loadedPrimaVistaExercise.tempoBpm(),
+                    loadedPrimaVistaExercise.fifths(), chunkNotes);
+            Path viewPath = ExerciseStore.writeView(chunk, settings.getTunerInstrument(),
+                    startMeasure == 0,
+                    endMeasure == PrimaVistaGenerator.MEASURE_COUNT);
+            Score chunkScore = MusicXmlParser.parse(viewPath.toFile());
+            sheetMusicView.clearAllHighlights();
+            sheetMusicView.load(viewPath, loadedTitle,
+                    startMeasure == 0 ? scoreTempoBpm : 0.0);
+            noteElements = sheetMusicView.mapNotesToElements(
+                    chunkScore.getNotes(), divisions);
+            primaVistaViewStartMeasure = startMeasure;
+            if (scheduledPlayback != null) {
+                scheduledPlayback.setDisplayOriginQuarters(startMeasure * notesPerMeasure);
+                sheetMusicView.setCursorQuarters(0);
+            }
+        } catch (Exception ex) {
+            System.err.println("Could not render Prima Vista measure view: " + ex.getMessage());
+        }
+    }
+
     private PitchProcessorListener.UiCallback createPitchUiCallback() {
         return new PitchProcessorListener.UiCallback() {
             @Override
@@ -1273,27 +1460,43 @@ public class Main extends Application {
                     if (runState != RunState.IDLE && loadedExerciseId != null) {
                         recordRunProgress(noteIndex + 1);
                     }
-                    if (noteIndex < 0 || noteIndex >= noteElements.size()) return;
+                    boolean primaVista = isLoadedPrimaVista();
+                    int localIndex = primaVista
+                            ? noteIndex - primaVistaViewStartMeasure
+                                    * PrimaVistaGenerator.NOTES_PER_MEASURE
+                            : noteIndex;
                     // On Easy the cursor steps with the played notes, not the beat.
                     if (scheduledPlayback != null) {
                         scheduledPlayback.onNotePlayed(noteIndex);
                     }
-                    MusicElement element = noteElements.get(noteIndex);
-                    if (element == null) return;
-                    if (scheduledPlayback != null) {
-                        scheduledPlayback.releaseHighlight(element);
+                    if (localIndex >= 0 && localIndex < noteElements.size()) {
+                        MusicElement element = noteElements.get(localIndex);
+                        if (element != null) {
+                            if (scheduledPlayback != null) {
+                                scheduledPlayback.releaseHighlight(element);
+                            }
+                            if (settings.isShowFeedback()) {
+                                if (correct) {
+                                    sheetMusicView.highlight(element, Color.web("#2bbf73"));
+                                } else {
+                                    // Gray = expected score note, red notehead = pitch actually played.
+                                    sheetMusicView.highlight(element, Color.web("#9aa0a6"));
+                                    if (detectedMidiNote >= 0) {
+                                        int writtenMidi = SheetMusicView.writtenMidiFromConcert(
+                                                detectedMidiNote, transposeSemitones);
+                                        sheetMusicView.showDetectedNote(element, writtenMidi,
+                                                Color.web("#ef6b6b"));
+                                    }
+                                }
+                            }
+                        }
                     }
-                    if (!settings.isShowFeedback()) return;
-                    if (correct) {
-                        sheetMusicView.highlight(element, Color.web("#2bbf73"));
-                    } else {
-                        // Gray = expected score note, red notehead = pitch actually played.
-                        sheetMusicView.highlight(element, Color.web("#9aa0a6"));
-                        if (detectedMidiNote >= 0) {
-                            int writtenMidi = SheetMusicView.writtenMidiFromConcert(
-                                    detectedMidiNote, transposeSemitones);
-                            sheetMusicView.showDetectedNote(element, writtenMidi,
-                                    Color.web("#ef6b6b"));
+                    if (primaVista
+                            && (noteIndex + 1) % PrimaVistaGenerator.NOTES_PER_MEASURE == 0) {
+                        int nextMeasure = (noteIndex + 1)
+                                / PrimaVistaGenerator.NOTES_PER_MEASURE;
+                        if (nextMeasure < PrimaVistaGenerator.MEASURE_COUNT) {
+                            loadPrimaVistaChunkView(nextMeasure);
                         }
                     }
                 });
@@ -1516,6 +1719,10 @@ public class Main extends Application {
                 expectedNotes, divisions, sheetMusicView, 0);
         scheduledPlayback.setCursorFollowsPlayedNotes(
                 settings.getDifficulty() == Difficulty.EASY);
+        if (isLoadedPrimaVista()) {
+            scheduledPlayback.setDisplayOriginQuarters(
+                    primaVistaViewStartMeasure * PrimaVistaGenerator.NOTES_PER_MEASURE);
+        }
         scheduledPlayback.start();
         statusLabel.setText("Play through \u2013 play along!");
     }
@@ -1523,6 +1730,14 @@ public class Main extends Application {
     /** Remember the furthest judged note of a generated exercise's run. */
     private void recordRunProgress(int notesJudged) {
         if (loadedExerciseId == null || expectedNotes.isEmpty()) return;
+        if (isPrimaVistaId(loadedExerciseId)) {
+            int completedMeasures = notesJudged / PrimaVistaGenerator.NOTES_PER_MEASURE;
+            double fraction = completedMeasures / (double) PrimaVistaGenerator.MEASURE_COUNT;
+            if (settings.recordExerciseProgress(loadedExerciseId, fraction)) {
+                progressDirty = true;
+            }
+            return;
+        }
         int pitched = 0;
         for (Note note : expectedNotes) {
             if (!note.isRest) pitched++;
@@ -1565,7 +1780,8 @@ public class Main extends Application {
         updateMetronomeMenuState();
 
         sheetMusicView.setCursorQuarters(0);
-        String stopMessage = completed ? "Exercise complete"
+        String completionText = isLoadedPrimaVista() ? "Prima Vista complete" : "Exercise complete";
+        String stopMessage = completed ? completionText
                 : wasArmed ? "First-note start cancelled" : "Play-through stopped";
         statusLabel.setText(stopMessage);
 
@@ -1576,7 +1792,7 @@ public class Main extends Application {
                 Path take = stopRecordingTake();
                 if (take != null) {
                     statusLabel.setText(completed
-                            ? "Exercise complete \u00B7 Take saved to " + take
+                            ? completionText + " \u00B7 Take saved to " + take
                             : "Take saved to " + take);
                 }
             }

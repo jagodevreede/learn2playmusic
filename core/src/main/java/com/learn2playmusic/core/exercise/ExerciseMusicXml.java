@@ -20,7 +20,7 @@ public final class ExerciseMusicXml {
     private ExerciseMusicXml() { }
 
     public static String write(Exercise exercise, int semitonesDown) {
-        return write(exercise, semitonesDown, "Instrument");
+        return write(exercise, semitonesDown, "Instrument", true, true);
     }
 
     /**
@@ -30,6 +30,17 @@ public final class ExerciseMusicXml {
      * @param instrumentName name placed in the MusicXML part metadata
      */
     public static String write(Exercise exercise, int semitonesDown, String instrumentName) {
+        return write(exercise, semitonesDown, instrumentName, true, true);
+    }
+
+    /**
+     * Write a score window (e.g. Prima Vista's two visible measures).
+     * The first measure of the window still carries attributes/clef; a
+     * non-opening window omits the tempo mark and a non-final window omits the
+     * final barline, so the bar can slide in as part of a longer piece.
+     */
+    public static String write(Exercise exercise, int semitonesDown, String instrumentName,
+                               boolean includeMetronome, boolean finalBarline) {
         if (semitonesDown < 0 || semitonesDown > 48) {
             throw new IllegalArgumentException("Unexpected transposition: " + semitonesDown);
         }
@@ -168,17 +179,19 @@ public final class ExerciseMusicXml {
                             .append("</octave-change>\n")
                             .append("        </transpose>\n");
                 }
-                xml.append("      </attributes>\n")
-                        .append("      <direction placement=\"above\">\n")
-                        .append("        <direction-type>\n")
-                        .append("          <metronome parentheses=\"no\">\n")
-                        .append("            <beat-unit>quarter</beat-unit>\n")
-                        .append("            <per-minute>").append(exercise.tempoBpm())
-                        .append("</per-minute>\n")
-                        .append("          </metronome>\n")
-                        .append("        </direction-type>\n")
-                        .append("        <sound tempo=\"").append(exercise.tempoBpm()).append("\"/>\n")
-                        .append("      </direction>\n");
+                xml.append("      </attributes>\n");
+                if (includeMetronome) {
+                    xml.append("      <direction placement=\"above\">\n")
+                            .append("        <direction-type>\n")
+                            .append("          <metronome parentheses=\"no\">\n")
+                            .append("            <beat-unit>quarter</beat-unit>\n")
+                            .append("            <per-minute>").append(exercise.tempoBpm())
+                            .append("</per-minute>\n")
+                            .append("          </metronome>\n")
+                            .append("        </direction-type>\n")
+                            .append("        <sound tempo=\"").append(exercise.tempoBpm()).append("\"/>\n")
+                            .append("      </direction>\n");
+                }
             }
 
             Map<String, Integer> measureAlterations = new HashMap<>();
@@ -186,7 +199,7 @@ public final class ExerciseMusicXml {
                 appendNote(xml, exercise.fifths(), measureAlterations, note);
             }
 
-            if (last) {
+            if (last && finalBarline) {
                 xml.append("      <barline location=\"right\">\n")
                         .append("        <bar-style>light-heavy</bar-style>\n")
                         .append("      </barline>\n");

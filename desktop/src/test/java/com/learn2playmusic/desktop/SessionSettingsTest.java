@@ -1,5 +1,6 @@
 package com.learn2playmusic.desktop;
 
+import com.learn2playmusic.core.exercise.PrimaVistaRange;
 import com.learn2playmusic.core.scoring.Difficulty;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -222,6 +223,35 @@ class SessionSettingsTest {
         assertEquals(0, s.getExerciseProgressPercent("scales/g-major"));
         assertEquals(0, s.getExerciseProgressPercent("arpeggios/c-major"));
         assertEquals(25, s.getExerciseProgressPercent("octave-jumps/c"));
+    }
+
+    @Test
+    void primaVistaRangeDefaultsToTheInstrumentAndPersistsClamped() throws IOException {
+        Path file = tempDir.resolve("settings.properties");
+        SessionSettings s = SessionSettings.defaults();
+        PrimaVistaRange full = s.getPrimaVistaRange(TransposingInstrument.BARITONE_SAX);
+        assertEquals(TransposingInstrument.BARITONE_SAX.lowestPlayableWrittenMidi(), full.lowMidi());
+        assertEquals(TransposingInstrument.BARITONE_SAX.highestPlayableWrittenMidi(), full.highMidi());
+
+        s.setPrimaVistaRange(55, 74);
+        assertEquals(57, s.getPrimaVistaRange(TransposingInstrument.BARITONE_SAX).lowMidi());
+        assertEquals(74, s.getPrimaVistaRange(TransposingInstrument.BARITONE_SAX).highMidi());
+        // Alto sax's written range starts higher, so the low bound clamps to it.
+        assertEquals(58, s.getPrimaVistaRange(TransposingInstrument.ALTO_SAX).lowMidi());
+        assertEquals(74, s.getPrimaVistaRange(TransposingInstrument.ALTO_SAX).highMidi());
+        // Concert Pitch has no playable range and falls back to its own bounds.
+        PrimaVistaRange concertDefaults = SessionSettings.defaults()
+                .getPrimaVistaRange(TransposingInstrument.CONCERT);
+        assertEquals(PrimaVistaRange.CONCERT_FALLBACK_LOW_MIDI, concertDefaults.lowMidi());
+        assertEquals(PrimaVistaRange.CONCERT_FALLBACK_HIGH_MIDI, concertDefaults.highMidi());
+
+        s.save(file);
+        SessionSettings loaded = SessionSettings.load(file);
+        assertEquals(57, loaded.getPrimaVistaRange(TransposingInstrument.BARITONE_SAX).lowMidi());
+        assertEquals(74, loaded.getPrimaVistaRange(TransposingInstrument.BARITONE_SAX).highMidi());
+
+        loaded.resetToDefaults();
+        assertEquals(full, loaded.getPrimaVistaRange(TransposingInstrument.BARITONE_SAX));
     }
 
     @Test

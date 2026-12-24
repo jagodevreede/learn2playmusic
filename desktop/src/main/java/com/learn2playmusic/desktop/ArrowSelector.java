@@ -31,7 +31,10 @@ public final class ArrowSelector<T> extends HBox {
     private final String caption;
     private final Label captionLabel = new Label();
     private final Label valueLabel = new Label();
+    private final Button previousButton;
+    private final Button nextButton;
     private Consumer<T> onChanged = value -> { };
+    private boolean wrap = true;
     private int index = 0;
 
     public ArrowSelector(String caption, List<T> values, Function<T, String> labeler,
@@ -59,10 +62,10 @@ public final class ArrowSelector<T> extends HBox {
 
         String noun = this.caption.isBlank()
                 ? "option" : this.caption.toLowerCase(Locale.ROOT);
-        Button previous = arrowButton("\u2039", "Previous " + noun + " (Left arrow)", -1);
-        Button next = arrowButton("\u203A", "Next " + noun + " (Right arrow)", 1);
+        previousButton = arrowButton("\u2039", "Previous " + noun + " (Left arrow)", -1);
+        nextButton = arrowButton("\u203A", "Next " + noun + " (Right arrow)", 1);
 
-        getChildren().addAll(previous, text, next);
+        getChildren().addAll(previousButton, text, nextButton);
         addEventFilter(KeyEvent.KEY_PRESSED, this::handleKeyPressed);
         updateLabels();
     }
@@ -114,6 +117,20 @@ public final class ArrowSelector<T> extends HBox {
         this.onChanged = onChanged != null ? onChanged : value -> { };
     }
 
+    /** When false, stepping past either end stops at the end instead of wrapping. */
+    public void setWrap(boolean wrap) {
+        this.wrap = wrap;
+    }
+
+    /**
+     * Show or hide the left/right chevrons (e.g. hide one at a range limit).
+     * Hidden arrows keep their layout space so the selector does not shift.
+     */
+    public void setArrowVisibility(boolean previousVisible, boolean nextVisible) {
+        previousButton.setVisible(previousVisible);
+        nextButton.setVisible(nextVisible);
+    }
+
     /** Step to the next value (wrapping around) as a user-initiated change. */
     public void next() {
         step(1);
@@ -126,7 +143,14 @@ public final class ArrowSelector<T> extends HBox {
 
     private void step(int delta) {
         if (isDisabled() || values.size() <= 1) return;
-        index = nextIndex(index, values.size(), delta);
+        int target;
+        if (wrap) {
+            target = nextIndex(index, values.size(), delta);
+        } else {
+            target = index + delta;
+            if (target < 0 || target >= values.size()) return;
+        }
+        index = target;
         updateLabels();
         onChanged.accept(getValue());
     }

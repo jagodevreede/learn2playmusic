@@ -16,9 +16,9 @@ import java.util.Locale;
  */
 public enum TransposingInstrument {
 
-    BARITONE_SAX("Baritone Saxophone (Eb)", 21, 46, 90), // written Bb2-F#6
+    BARITONE_SAX("Baritone Saxophone (Eb)", 21, 57, 90), // written A3-F#6 (low A key)
     ALTO_SAX("Alto Saxophone (Eb)", 9, 58, 90),          // written Bb3-F#6
-    TENOR_SAX("Tenor Saxophone (Bb)", 14, 46, 90),       // written Bb2-F#6
+    TENOR_SAX("Tenor Saxophone (Bb)", 14, 58, 90),       // written Bb3-F#6
     SOPRANO_SAX("Soprano Saxophone (Bb)", 2, 58, 90),    // written Bb3-F#6
     CLARINET("Clarinet (Bb)", 2, 52, 96),                // written E3-C7
     TRUMPET("Trumpet (Bb)", 2, 54, 86),                  // written F#3-D6
@@ -54,6 +54,20 @@ public enum TransposingInstrument {
     /** Semitones the sounding pitch sits below the written pitch. */
     public int semitonesDown() {
         return semitonesDown;
+    }
+
+    /** Lowest written MIDI note for Prima Vista range selectors (Concert Pitch gets a fallback). */
+    public int lowestPlayableWrittenMidi() {
+        return lowestWrittenMidi >= 0
+                ? lowestWrittenMidi
+                : com.learn2playmusic.core.exercise.PrimaVistaRange.CONCERT_FALLBACK_LOW_MIDI;
+    }
+
+    /** Highest written MIDI note for Prima Vista range selectors (Concert Pitch gets a fallback). */
+    public int highestPlayableWrittenMidi() {
+        return lowestWrittenMidi >= 0
+                ? highestWrittenMidi
+                : com.learn2playmusic.core.exercise.PrimaVistaRange.CONCERT_FALLBACK_HIGH_MIDI;
     }
 
     /** Settings/CLI key, e.g. {@code "baritone-sax"}. */

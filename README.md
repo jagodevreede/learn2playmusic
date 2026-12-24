@@ -5,6 +5,7 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
 
 - **MusicXML Support**: Loads .mxl and .xml files with sheet music rendering
 - **Generated exercise library**: 15 built-in scale, chromatic, arpeggio and octave-jump levels generated from code, grouped into exercise types with numbered level tiles, staff previews and best-progress bars
+- **Prima Vista sight-reading**: a main-menu mode with 4 register tiles (Whole / Lower / Middle / Upper), a player-selectable written range, and fresh random 16-measure Easy rounds (two measures visible at a time, auto-armed on the first note)
 - **Real-time Pitch Detection**: Uses microphone input with TarsosDSP for saxophone detection
 - **Pitch filtering**: Ignores pitches outside the selected instrument's usual playable range and transients that do not
   hold a stable pitch for 50 ms
@@ -37,9 +38,10 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
    warm gold for Easy, neutral for Medium, cool and dimmer for Hard — using a
    tint gradient and color-adjust effect.
    Menu entries (use Up/Down and Enter, or the mouse): **Select exercise**
-   (opens the exercise library below), **Load custom** (pick a MusicXML file
-   and open it in the setup screen), **Settings** (opens the full-screen
-   settings menu in the same room style), **Tuner**, and **Exit**.
+   (opens the exercise library below), **Prima Vista** (sight-reading
+   practice), **Load custom** (pick a MusicXML file and open it in the setup
+   screen), **Settings** (opens the full-screen settings menu in the same room
+   style), **Tuner**, and **Exit**.
 2. **Select exercise** opens the **Exercise library** in the same room style as
    the main menu. Switch the **Exercise type** (`Chromatic`, `Scales`,
    `Arpeggios`, `Octave jumps`) and **Difficulty** (Easy / Medium / Hard) with
@@ -53,6 +55,23 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
    **play screen**; the saved mode decides whether it starts a guided run,
    arms first-note start or opens free practice (tuner-only falls back to
    guided). Press `Esc` or `[ ‹ Main menu ]` to return.
+   
+   **Prima Vista** (from the main menu) is sight-reading practice. It opens a
+   dedicated screen with a **LOWEST NOTE / HIGHEST NOTE** range selector
+   (written notes, defaulting to the selected instrument's playable range and
+   clamped to it) and four tiles: Whole, Lower, Middle and Upper register.
+   Every run generates a new random 16-measure Easy exercise (no key signature,
+   4/4 quarter notes) and goes straight to the play screen auto-armed on the
+   first note. Only two measures are engraved at a time; after the first is
+   finished the next measure is revealed on the right. Intervals start
+   adaptively from the register's width (up to a 3rd–4th) and grow by one
+   diatonic step per measure to an octave ceiling; F♯, C♯, B♭ and E♭ unlock at
+   measures 9, 11, 13 and 15 respectively, never mixing sharps and flats within
+   a measure. Each pitch appears at most twice per measure and consecutive
+   notes never repeat the same staff position. Progress is the furthest
+   measure reached out of 16 (each tile keeps its own best). Pressing the play
+   button again starts a fresh random round; leaving and re-selecting also
+   generates new notes.
 3. **Session setup** (opened by **Load custom**, or `[ Setup ]` from the play
    screen) configures everything up front:
    - **Score**: the selected generated exercise, a custom MusicXML file, or a
@@ -286,7 +305,8 @@ mvn -q exec:java -pl desktop -Dexec.mainClass=com.learn2playmusic.desktop.Main -
 ```
 Add `-Ddemo.settings=true` to also open the settings menu, `-Ddemo.notes=true`
 to paint sample green/gray/red note feedback, `-Ddemo.exercises=true` to capture
-the exercise library, or `-Ddemo.tuner=true` to capture the tuner screen (with
+the exercise library, `-Ddemo.primaVista=true` to capture the Prima Vista
+picker, or `-Ddemo.tuner=true` to capture the tuner screen (with
 sample values).
 
 ## Current Status

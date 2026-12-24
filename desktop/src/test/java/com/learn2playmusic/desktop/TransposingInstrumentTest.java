@@ -48,8 +48,8 @@ class TransposingInstrumentTest {
 
     @Test
     void playableRangeUsesSoundingPitchAndLeavesConcertPitchUnrestricted() {
-        assertTrue(TransposingInstrument.BARITONE_SAX.canPlaySoundingMidi(25)); // Db1
-        assertFalse(TransposingInstrument.BARITONE_SAX.canPlaySoundingMidi(24)); // below Db1
+        assertTrue(TransposingInstrument.BARITONE_SAX.canPlaySoundingMidi(36)); // C2 (written A3)
+        assertFalse(TransposingInstrument.BARITONE_SAX.canPlaySoundingMidi(35)); // below written A3
         assertTrue(TransposingInstrument.BARITONE_SAX.canPlaySoundingMidi(69)); // A4
         assertFalse(TransposingInstrument.BARITONE_SAX.canPlaySoundingMidi(70)); // above A4
         assertTrue(TransposingInstrument.BARITONE_SAX
@@ -62,5 +62,12 @@ class TransposingInstrumentTest {
         assertTrue(TransposingInstrument.CONCERT.canPlaySoundingFrequency(5.0));
         assertFalse(TransposingInstrument.BARITONE_SAX
                 .canPlaySoundingFrequency(Double.NaN));
+    }
+
+    @Test
+    void primaVistaWrittenLowestNotesMatchTheInstruments() {
+        assertEquals(57, TransposingInstrument.BARITONE_SAX.lowestPlayableWrittenMidi()); // A3
+        assertEquals(58, TransposingInstrument.TENOR_SAX.lowestPlayableWrittenMidi());   // Bb3
+        assertEquals(58, TransposingInstrument.ALTO_SAX.lowestPlayableWrittenMidi());    // Bb3
     }
 }

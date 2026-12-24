@@ -1,5 +1,6 @@
 package com.learn2playmusic.desktop;
 
+import com.learn2playmusic.core.exercise.PrimaVistaRange;
 import com.learn2playmusic.core.scoring.Difficulty;
 
 import java.io.IOException;
@@ -59,6 +60,8 @@ public final class SessionSettings {
     public static final String KEY_RECORD_DIR = "record-dir";
     public static final String KEY_MIC_GAIN = "mic-gain";
     public static final String KEY_TUNER_INSTRUMENT = "tuner-instrument";
+    public static final String KEY_PRIMA_VISTA_LOW = "prima-vista-low";
+    public static final String KEY_PRIMA_VISTA_HIGH = "prima-vista-high";
 
     /** Software input gain range (dB) for the tuner mic-volume slider. */
     public static final double MIC_GAIN_MIN_DB = -24.0;
@@ -99,6 +102,9 @@ public final class SessionSettings {
     private double micGainDb = MIC_GAIN_DEFAULT_DB;
     /** Instrument whose written pitch the tuner displays (baritone sax by default). */
     private TransposingInstrument tunerInstrument = TransposingInstrument.DEFAULT;
+    /** Written MIDI range for Prima Vista; null means the instrument's full range. */
+    private Integer primaVistaLowMidi;
+    private Integer primaVistaHighMidi;
 
     /** Keys currently overridden by CLI args (never written back to disk). */
     private final Set<String> cliOverrides = new LinkedHashSet<>();
@@ -160,6 +166,12 @@ public final class SessionSettings {
         put(p, KEY_RECORD, Boolean.toString(record));
         put(p, KEY_RECORD_DIR, recordDir);
         put(p, KEY_MIC_GAIN, UiFormatting.trimNumber(micGainDb));
+        if (primaVistaLowMidi != null) {
+            put(p, KEY_PRIMA_VISTA_LOW, Integer.toString(primaVistaLowMidi));
+        }
+        if (primaVistaHighMidi != null) {
+            put(p, KEY_PRIMA_VISTA_HIGH, Integer.toString(primaVistaHighMidi));
+        }
 
         Path parent = path.toAbsolutePath().getParent();
         if (parent != null) Files.createDirectories(parent);
@@ -206,6 +218,8 @@ public final class SessionSettings {
         recordDir = source.recordDir;
         micGainDb = source.micGainDb;
         tunerInstrument = source.tunerInstrument;
+        primaVistaLowMidi = source.primaVistaLowMidi;
+        primaVistaHighMidi = source.primaVistaHighMidi;
     }
 
     /** Apply a single named value; throws for unknown/invalid values. */
@@ -266,6 +280,10 @@ public final class SessionSettings {
                     MIC_GAIN_MIN_DB, MIC_GAIN_MAX_DB, "mic-gain");
             case KEY_TUNER_INSTRUMENT ->
                     tunerInstrument = parseEnum(TransposingInstrument.class, value);
+            case KEY_PRIMA_VISTA_LOW ->
+                    primaVistaLowMidi = parseInt(value, 0, 127, "prima-vista-low");
+            case KEY_PRIMA_VISTA_HIGH ->
+                    primaVistaHighMidi = parseInt(value, 0, 127, "prima-vista-high");
             default -> throw new IllegalArgumentException("Unknown setting: " + key);
         }
     }
@@ -442,4 +460,24 @@ public final class SessionSettings {
     public void setRecordDir(String recordDir) { this.recordDir = recordDir; }
     public double getMicGainDb() { return micGainDb; }
     public TransposingInstrument getTunerInstrument() { return tunerInstrument; }
+
+    /** Effective Prima Vista written range, clamped to the selected instrument. */
+    public PrimaVistaRange getPrimaVistaRange(TransposingInstrument instrument) {
+        TransposingInstrument selected = instrument != null
+                ? instrument : TransposingInstrument.DEFAULT;
+        int boundsLow = selected.lowestPlayableWrittenMidi();
+        int boundsHigh = selected.highestPlayableWrittenMidi();
+        int requestedLow = primaVistaLowMidi != null ? primaVistaLowMidi : boundsLow;
+        int requestedHigh = primaVistaHighMidi != null ? primaVistaHighMidi : boundsHigh;
+        if (boundsHigh - boundsLow < PrimaVistaRange.MIN_SPAN_SEMITONES) {
+            return new PrimaVistaRange(boundsLow, boundsLow + PrimaVistaRange.MIN_SPAN_SEMITONES);
+        }
+        return PrimaVistaRange.clamp(requestedLow, requestedHigh, boundsLow, boundsHigh);
+    }
+
+    public void setPrimaVistaRange(int lowMidi, int highMidi) {
+        PrimaVistaRange range = new PrimaVistaRange(lowMidi, highMidi);
+        primaVistaLowMidi = range.lowMidi();
+        primaVistaHighMidi = range.highMidi();
+    }
 }

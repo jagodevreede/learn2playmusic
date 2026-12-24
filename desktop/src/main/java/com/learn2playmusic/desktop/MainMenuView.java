@@ -59,6 +59,7 @@ public final class MainMenuView extends StackPane {
                         Consumer<TransposingInstrument> onInstrumentChanged,
                         Consumer<Difficulty> onDifficultyChanged,
                         Runnable onSelectExercise,
+                        Runnable onPrimaVista,
                         Runnable onLoadCustom,
                         Runnable onSettings,
                         Runnable onTuner,
@@ -78,6 +79,7 @@ public final class MainMenuView extends StackPane {
         setClip(clip);
 
         items.add(new Item("Select exercise", nonNull(onSelectExercise)));
+        items.add(new Item("Prima Vista", nonNull(onPrimaVista)));
         items.add(new Item("Load custom", nonNull(onLoadCustom)));
         items.add(new Item("Settings", nonNull(onSettings)));
         items.add(new Item("Tuner", nonNull(onTuner)));

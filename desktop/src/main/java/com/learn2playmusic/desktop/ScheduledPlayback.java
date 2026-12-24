@@ -41,6 +41,8 @@ public class ScheduledPlayback {
     private int currentNoteIndex = 0;
     /** Easy mode: beats leave the cursor alone; played notes step it forward. */
     private boolean cursorFollowsPlayedNotes = false;
+    /** Quarter-note time at which the currently engraved view starts (0 for full scores). */
+    private volatile double displayOriginQuarters = 0;
 
     /** Highlights owned by the play-through cursor (never overwrites scored colors). */
     private final Set<MusicElement> playbackHighlights = new HashSet<>();
@@ -108,6 +110,11 @@ public class ScheduledPlayback {
      */
     public void setCursorFollowsPlayedNotes(boolean followsPlayedNotes) {
         this.cursorFollowsPlayedNotes = followsPlayedNotes;
+    }
+
+    /** Offset global score time to the local time of the currently shown Prima Vista chunk. */
+    public void setDisplayOriginQuarters(double originQuarters) {
+        this.displayOriginQuarters = originQuarters;
     }
 
     /**
@@ -186,10 +193,11 @@ public class ScheduledPlayback {
             maxEndQuarters = Math.max(maxEndQuarters, note.endTick / (double) divisions);
         }
         if (beatDriven && maxEndQuarters > 0) {
-            sheetMusicView.setCursorQuarters(maxEndQuarters);
+            double localQuarters = maxEndQuarters - displayOriginQuarters;
+            sheetMusicView.setCursorQuarters(localQuarters);
             // Keep the played passage in view when the engraved sheet is taller
             // than the viewport (no-op when everything already fits).
-            sheetMusicView.scrollToQuarters(maxEndQuarters);
+            sheetMusicView.scrollToQuarters(localQuarters);
         }
 
     }
@@ -206,7 +214,8 @@ public class ScheduledPlayback {
         if (!cursorFollowsPlayedNotes) return;
         if (pitchedIndex < 0 || pitchedIndex >= pitchedNotes.size()) return;
         double endQuarters = pitchedNotes.get(pitchedIndex).endTick / (double) divisions;
-        sheetMusicView.setCursorQuarters(endQuarters);
-        sheetMusicView.scrollToQuarters(endQuarters);
+        double localQuarters = endQuarters - displayOriginQuarters;
+        sheetMusicView.setCursorQuarters(localQuarters);
+        sheetMusicView.scrollToQuarters(localQuarters);
     }
 }

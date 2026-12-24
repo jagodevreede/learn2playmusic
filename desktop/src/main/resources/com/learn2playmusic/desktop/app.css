@@ -750,6 +750,10 @@
     -fx-padding: 8 0 0 2;
 }
 
+.prima-vista-range {
+    -fx-padding: 8 0 0 0;
+}
+
 .exercise-grid-scroll {
     -fx-background-color: transparent;
     -fx-background: transparent;

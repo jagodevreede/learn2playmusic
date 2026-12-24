@@ -40,4 +40,27 @@ final class ExerciseStore {
     static Path fileFor(Exercise exercise, Path root) {
         return root.resolve(exercise.id() + ".xml");
     }
+
+    /** Write the current visible Prima Vista chunk (one or two measures) for engraving. */
+    static Path writeView(Exercise exercise, TransposingInstrument instrument,
+                          boolean includeMetronome, boolean finalBarline)
+            throws IOException {
+        return writeView(exercise, instrument, defaultRoot(), includeMetronome, finalBarline);
+    }
+
+    static Path writeView(Exercise exercise, TransposingInstrument instrument, Path root)
+            throws IOException {
+        return writeView(exercise, instrument, root, true, true);
+    }
+
+    static Path writeView(Exercise exercise, TransposingInstrument instrument, Path root,
+                          boolean includeMetronome, boolean finalBarline)
+            throws IOException {
+        Path file = root.resolve("prima-vista/_view.xml");
+        Files.createDirectories(file.getParent());
+        String xml = ExerciseMusicXml.write(exercise, instrument.semitonesDown(),
+                instrument.displayName(), includeMetronome, finalBarline);
+        Files.writeString(file, xml, StandardCharsets.UTF_8);
+        return file;
+    }
 }
