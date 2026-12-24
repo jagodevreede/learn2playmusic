@@ -2,7 +2,6 @@ package com.learn2playmusic.desktop;
 
 import com.learn2playmusic.core.exercise.Exercise;
 import com.learn2playmusic.core.exercise.ExerciseCatalog;
-import com.learn2playmusic.core.exercise.ExerciseNote;
 import com.learn2playmusic.core.exercise.PrimaVistaGenerator;
 import com.learn2playmusic.core.exercise.PrimaVistaLevel;
 import com.learn2playmusic.core.exercise.PrimaVistaRange;
@@ -86,10 +85,10 @@ public class Main extends Application {
     private SettingsMenuView settingsMenuView;
     /** Generated exercise currently loaded into the scorer, or null for custom files. */
     private String loadedExerciseId;
-    /** Full 16-measure Prima Vista exercise when one is loaded, for two-bar chunk viewing. */
+    /** Full 16-measure Prima Vista exercise when one is loaded. */
     private Exercise loadedPrimaVistaExercise;
-    /** Zero-based measure index at which the current Prima Vista view chunk starts. */
-    private int primaVistaViewStartMeasure = 0;
+    /** Number of measures currently revealed on the fixed, fully-engraved Prima Vista sheet. */
+    private int primaVistaRevealedMeasures = 0;
     private boolean progressDirty;
     private BorderPane header;
     private Button setupBtn;
@@ -1364,18 +1363,21 @@ public class Main extends Application {
             }
 
             // 2) Render the sheet music (page color stays white).
+            sheetMusicView.clearAllHighlights();
+            sheetMusicView.load(path, title, score.getTempoBpm());
+            // Feedback indices come from the scorer's pitched-only note list.
+            List<Note> pitchedNotes = new ArrayList<>();
+            for (Note note : expectedNotes) {
+                if (!note.isRest) pitchedNotes.add(note);
+            }
+            noteElements = sheetMusicView.mapNotesToElements(pitchedNotes, divisions);
             if (isLoadedPrimaVista()) {
-                primaVistaViewStartMeasure = 0;
-                loadPrimaVistaChunkView(0);
+                primaVistaRevealedMeasures = Math.min(PrimaVistaGenerator.VISIBLE_MEASURES,
+                        PrimaVistaGenerator.MEASURE_COUNT);
+                revealPrimaVistaMeasures(primaVistaRevealedMeasures);
             } else {
-                sheetMusicView.clearAllHighlights();
-                sheetMusicView.load(path, title, score.getTempoBpm());
-                // Feedback indices come from the scorer's pitched-only note list.
-                List<Note> pitchedNotes = new ArrayList<>();
-                for (Note note : expectedNotes) {
-                    if (!note.isRest) pitchedNotes.add(note);
-                }
-                noteElements = sheetMusicView.mapNotesToElements(pitchedNotes, divisions);
+                primaVistaRevealedMeasures = 0;
+                sheetMusicView.revealAll();
             }
 
             // Prepare mic pitch detection for this score (the tuner keeps listening).
@@ -1405,39 +1407,31 @@ public class Main extends Application {
 
     }
 
-    /**
-     * Render the visible Prima Vista chunk: the current measure plus one
-     * look-ahead measure (or just the last measure on measure 16).
-     */
-    private void loadPrimaVistaChunkView(int startMeasure) {
-        if (loadedPrimaVistaExercise == null) return;
-        int notesPerMeasure = PrimaVistaGenerator.NOTES_PER_MEASURE;
-        int fromNote = startMeasure * notesPerMeasure;
-        int endMeasure = Math.min(PrimaVistaGenerator.MEASURE_COUNT,
-                startMeasure + PrimaVistaGenerator.VISIBLE_MEASURES);
-        int toNote = endMeasure * notesPerMeasure;
-        try {
-            List<ExerciseNote> chunkNotes = loadedPrimaVistaExercise.notes()
-                    .subList(fromNote, toNote);
-            Exercise chunk = new Exercise(loadedPrimaVistaExercise.id(),
-                    loadedPrimaVistaExercise.title(), loadedPrimaVistaExercise.tempoBpm(),
-                    loadedPrimaVistaExercise.fifths(), chunkNotes);
-            Path viewPath = ExerciseStore.writeView(chunk, settings.getTunerInstrument(),
-                    startMeasure == 0,
-                    endMeasure == PrimaVistaGenerator.MEASURE_COUNT);
-            Score chunkScore = MusicXmlParser.parse(viewPath.toFile());
-            sheetMusicView.clearAllHighlights();
-            sheetMusicView.load(viewPath, loadedTitle,
-                    startMeasure == 0 ? scoreTempoBpm : 0.0);
-            noteElements = sheetMusicView.mapNotesToElements(
-                    chunkScore.getNotes(), divisions);
-            primaVistaViewStartMeasure = startMeasure;
-            if (scheduledPlayback != null) {
-                scheduledPlayback.setDisplayOriginQuarters(startMeasure * notesPerMeasure);
-                sheetMusicView.setCursorQuarters(0);
+    /** Reveal measures 1..count on the already-engraved 16-measure sheet without reflow. */
+    private void revealPrimaVistaMeasures(int count) {
+        int clamped = Math.max(1, Math.min(PrimaVistaGenerator.MEASURE_COUNT, count));
+        double revealQuarters = clamped * (double) PrimaVistaGenerator.NOTES_PER_MEASURE - 0.01;
+        sheetMusicView.setRevealQuarters(revealQuarters);
+    }
+
+    private void applyNoteFeedback(int index, boolean correct, int detectedMidiNote) {
+        if (index < 0 || index >= noteElements.size()) return;
+        MusicElement element = noteElements.get(index);
+        if (element == null) return;
+        if (scheduledPlayback != null) {
+            scheduledPlayback.releaseHighlight(element);
+        }
+        if (!settings.isShowFeedback()) return;
+        if (correct) {
+            sheetMusicView.highlight(element, Color.web("#2bbf73"));
+        } else {
+            // Gray = expected score note, red notehead = pitch actually played.
+            sheetMusicView.highlight(element, Color.web("#9aa0a6"));
+            if (detectedMidiNote >= 0) {
+                int writtenMidi = SheetMusicView.writtenMidiFromConcert(
+                        detectedMidiNote, transposeSemitones);
+                sheetMusicView.showDetectedNote(element, writtenMidi, Color.web("#ef6b6b"));
             }
-        } catch (Exception ex) {
-            System.err.println("Could not render Prima Vista measure view: " + ex.getMessage());
         }
     }
 
@@ -1461,42 +1455,20 @@ public class Main extends Application {
                         recordRunProgress(noteIndex + 1);
                     }
                     boolean primaVista = isLoadedPrimaVista();
-                    int localIndex = primaVista
-                            ? noteIndex - primaVistaViewStartMeasure
-                                    * PrimaVistaGenerator.NOTES_PER_MEASURE
-                            : noteIndex;
                     // On Easy the cursor steps with the played notes, not the beat.
                     if (scheduledPlayback != null) {
                         scheduledPlayback.onNotePlayed(noteIndex);
                     }
-                    if (localIndex >= 0 && localIndex < noteElements.size()) {
-                        MusicElement element = noteElements.get(localIndex);
-                        if (element != null) {
-                            if (scheduledPlayback != null) {
-                                scheduledPlayback.releaseHighlight(element);
-                            }
-                            if (settings.isShowFeedback()) {
-                                if (correct) {
-                                    sheetMusicView.highlight(element, Color.web("#2bbf73"));
-                                } else {
-                                    // Gray = expected score note, red notehead = pitch actually played.
-                                    sheetMusicView.highlight(element, Color.web("#9aa0a6"));
-                                    if (detectedMidiNote >= 0) {
-                                        int writtenMidi = SheetMusicView.writtenMidiFromConcert(
-                                                detectedMidiNote, transposeSemitones);
-                                        sheetMusicView.showDetectedNote(element, writtenMidi,
-                                                Color.web("#ef6b6b"));
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    applyNoteFeedback(noteIndex, correct, detectedMidiNote);
                     if (primaVista
                             && (noteIndex + 1) % PrimaVistaGenerator.NOTES_PER_MEASURE == 0) {
-                        int nextMeasure = (noteIndex + 1)
+                        int completedMeasures = (noteIndex + 1)
                                 / PrimaVistaGenerator.NOTES_PER_MEASURE;
-                        if (nextMeasure < PrimaVistaGenerator.MEASURE_COUNT) {
-                            loadPrimaVistaChunkView(nextMeasure);
+                        int desiredVisible = Math.min(PrimaVistaGenerator.MEASURE_COUNT,
+                                completedMeasures + PrimaVistaGenerator.VISIBLE_MEASURES);
+                        if (desiredVisible > primaVistaRevealedMeasures) {
+                            primaVistaRevealedMeasures = desiredVisible;
+                            revealPrimaVistaMeasures(desiredVisible);
                         }
                     }
                 });
@@ -1719,10 +1691,6 @@ public class Main extends Application {
                 expectedNotes, divisions, sheetMusicView, 0);
         scheduledPlayback.setCursorFollowsPlayedNotes(
                 settings.getDifficulty() == Difficulty.EASY);
-        if (isLoadedPrimaVista()) {
-            scheduledPlayback.setDisplayOriginQuarters(
-                    primaVistaViewStartMeasure * PrimaVistaGenerator.NOTES_PER_MEASURE);
-        }
         scheduledPlayback.start();
         statusLabel.setText("Play through \u2013 play along!");
     }

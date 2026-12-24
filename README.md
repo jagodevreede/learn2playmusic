@@ -5,7 +5,7 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
 
 - **MusicXML Support**: Loads .mxl and .xml files with sheet music rendering
 - **Generated exercise library**: 15 built-in scale, chromatic, arpeggio and octave-jump levels generated from code, grouped into exercise types with numbered level tiles, staff previews and best-progress bars
-- **Prima Vista sight-reading**: a main-menu mode with 4 register tiles (Whole / Lower / Middle / Upper), a player-selectable written range, and fresh random 16-measure Easy rounds (two measures visible at a time, auto-armed on the first note)
+- **Prima Vista sight-reading**: a main-menu mode with 4 register tiles (Whole / Lower / Middle / Upper), a player-selectable written range, and fresh random 16-measure Easy rounds (auto-armed on the first note; fixed full-length sheet filled in progressively)
 - **Real-time Pitch Detection**: Uses microphone input with TarsosDSP for saxophone detection
 - **Pitch filtering**: Ignores pitches outside the selected instrument's usual playable range and transients that do not
   hold a stable pitch for 50 ms
@@ -62,8 +62,10 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
    clamped to it) and four tiles: Whole, Lower, Middle and Upper register.
    Every run generates a new random 16-measure Easy exercise (no key signature,
    4/4 quarter notes) and goes straight to the play screen auto-armed on the
-   first note. Only two measures are engraved at a time; after the first is
-   finished the next measure is revealed on the right. Intervals start
+   first note. The full 16-measure sheet is engraved up front with fixed measure
+   positions; notes are revealed two measures at a time (current + one
+   look-ahead), and each finished measure fills in the next without reflowing or
+   moving earlier measures. Intervals start
    adaptively from the register's width (up to a 3rd–4th) and grow by one
    diatonic step per measure to an octave ceiling; F♯, C♯, B♭ and E♭ unlock at
    measures 9, 11, 13 and 15 respectively, never mixing sharps and flats within

@@ -133,6 +133,20 @@ public class SheetMusicView implements PlaybackSheetView {
         sheetView.setZoom(zoom);
     }
 
+    /**
+     * Progressive engraving: only elements whose onset is at or before this
+     * quarter position are painted. The layout keeps its full fixed size, so
+     * revealing later measures never reflows or moves earlier ones.
+     */
+    public void setRevealQuarters(double quarters) {
+        sheetView.revealTimeProperty().set(quarters);
+    }
+
+    /** Paint the whole score (normal behaviour). */
+    public void revealAll() {
+        sheetView.revealTimeProperty().set(Double.POSITIVE_INFINITY);
+    }
+
     /** Returns the current zoom factor of the sheet music display. */
     public double getZoom() {
         return sheetView.getZoom();

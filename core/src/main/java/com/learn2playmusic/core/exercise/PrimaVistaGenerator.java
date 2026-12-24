@@ -29,7 +29,7 @@ public final class PrimaVistaGenerator {
     public static final int MEASURE_COUNT = 16;
     public static final int NOTES_PER_MEASURE = 4;
     public static final int TOTAL_NOTES = MEASURE_COUNT * NOTES_PER_MEASURE;
-    /** Measures visible in the sheet view at once (current + one look-ahead). */
+    /** Initial number of revealed measures: the current measure plus one look-ahead. */
     public static final int VISIBLE_MEASURES = 2;
     public static final int TEMPO_BPM = 72;
     public static final int MAX_LEAP_STEPS = 7; // octave in diatonic steps

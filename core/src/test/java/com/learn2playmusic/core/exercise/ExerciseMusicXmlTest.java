@@ -84,17 +84,6 @@ class ExerciseMusicXmlTest {
     }
 
     @Test
-    void windowWriterCanOmitTempoAndFinalBarline() throws Exception {
-        Exercise exercise = find("scales/c-major");
-        String xml = ExerciseMusicXml.write(exercise, 0, "Test", false, false);
-        assertFalse(xml.contains("<metronome"));
-        assertFalse(xml.contains("light-heavy"));
-        Score score = writeAndParse(xml);
-        assertEquals(exercise.noteCount(), score.getNotes().size());
-        assertEquals(exercise.barCount(), score.getMeasures().size());
-    }
-
-    @Test
     void transpositionIsSplitIntoChromaticAndOctaveChanges() throws Exception {
         Exercise exercise = find("scales/c-major");
         for (int[] expected : new int[][] {

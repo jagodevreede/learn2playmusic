@@ -55,7 +55,7 @@ class ExerciseStoreTest {
     }
 
     @Test
-    void primaVistaFullRoundAndTwoBarViewAreParseable() throws Exception {
+    void primaVistaFullRoundIsParseable() throws Exception {
         Exercise full = PrimaVistaGenerator.generate(PrimaVistaLevel.WHOLE,
                 new PrimaVistaRange(60, 84), new Random(5));
         Path fullPath = ExerciseStore.write(full, TransposingInstrument.BARITONE_SAX, tempDir);
@@ -63,15 +63,6 @@ class ExerciseStoreTest {
         Score fullScore = MusicXmlParser.parse(fullPath.toFile());
         assertEquals(16, fullScore.getMeasures().size());
         assertEquals(64, fullScore.getNotes().size());
-
-        Exercise chunk = new Exercise(full.id(), full.title(), full.tempoBpm(), full.fifths(),
-                full.notes().subList(0, 8));
-        Path viewPath = ExerciseStore.writeView(chunk, TransposingInstrument.BARITONE_SAX,
-                tempDir, true, false);
-        assertEquals(tempDir.resolve("prima-vista/_view.xml"), viewPath);
-        Score viewScore = MusicXmlParser.parse(viewPath.toFile());
-        assertEquals(2, viewScore.getMeasures().size());
-        assertEquals(8, viewScore.getNotes().size());
     }
 
     @Test
