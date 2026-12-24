@@ -10,28 +10,28 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: latest-build
   cancel-in-progress: true
 
 jobs:
-  latest:
-    name: Build and publish latest macOS x86_64 DMG
-    runs-on: macos-15-intel
+  precheck:
+    name: Resolve snapshot version
+    runs-on: ubuntu-latest
+    outputs:
+      PROJECT_VERSION: ${{ steps.vars.outputs.PROJECT_VERSION }}
+      APP_VERSION: ${{ steps.vars.outputs.APP_VERSION }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
 
       - name: Set up JDK 25
         uses: actions/setup-java@v6
         with:
           distribution: zulu
           java-version: '25'
-          cache: maven
 
       - name: Resolve snapshot version
         id: vars
@@ -50,11 +50,74 @@ jobs:
           echo "PROJECT_VERSION=$PROJECT_VERSION" >> "$GITHUB_OUTPUT"
           echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_OUTPUT"
 
-      - name: Build latest macOS app and DMG
+  build:
+    name: Build ${{ matrix.platform }}
+    needs: precheck
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15-intel
+            platform: osx-x86_64
+            shell: bash
+            command: ./scripts/package-desktop.sh
+          - os: macos-15
+            platform: osx-aarch64
+            shell: bash
+            command: ./scripts/package-desktop.sh
+          - os: ubuntu-latest
+            platform: linux-x86_64
+            shell: bash
+            command: ./scripts/package-desktop.sh
+          - os: windows-latest
+            platform: windows-x86_64
+            shell: pwsh
+            command: ./scripts/package-windows.ps1
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: '25'
+          cache: maven
+
+      - name: Build ${{ matrix.platform }} package
+        shell: ${{ matrix.shell }}
         env:
-          APP_VERSION: ${{ steps.vars.outputs.APP_VERSION }}
-          ARTIFACT_VERSION: ${{ steps.vars.outputs.PROJECT_VERSION }}
-        run: ./scripts/package-macos.sh
+          APP_VERSION: ${{ needs.precheck.outputs.APP_VERSION }}
+          ARTIFACT_VERSION: ${{ needs.precheck.outputs.PROJECT_VERSION }}
+        run: ${{ matrix.command }}
+
+      - name: Upload ${{ matrix.platform }} package
+        uses: actions/upload-artifact@v7
+        with:
+          name: package-${{ matrix.platform }}
+          path: target/package/Learn2PlayMusic-${{ matrix.platform }}-${{ needs.precheck.outputs.PROJECT_VERSION }}.*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish latest release
+    needs: [precheck, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Download packages
+        uses: actions/download-artifact@v8
+        with:
+          pattern: package-*
+          merge-multiple: true
+          path: target/package
 
       - name: Publish latest build
         uses: jreleaser/release-action@v2
@@ -62,7 +125,7 @@ jobs:
           version: '1.27.0'
           arguments: full-release
         env:
-          JRELEASER_PROJECT_VERSION: ${{ steps.vars.outputs.PROJECT_VERSION }}
+          JRELEASER_PROJECT_VERSION: ${{ needs.precheck.outputs.PROJECT_VERSION }}
           JRELEASER_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload JReleaser output
@@ -73,3 +136,4 @@ jobs:
           path: |
             out/jreleaser/trace.log
             out/jreleaser/output.properties
+          retention-days: 1
