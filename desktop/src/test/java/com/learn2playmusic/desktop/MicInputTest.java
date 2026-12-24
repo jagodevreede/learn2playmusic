@@ -3,6 +3,7 @@ package com.learn2playmusic.desktop;
 import be.tarsos.dsp.AudioEvent;
 import be.tarsos.dsp.io.TarsosDSPAudioFormat;
 import be.tarsos.dsp.pitch.PitchDetectionResult;
+import be.tarsos.dsp.pitch.Yin;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -91,6 +92,21 @@ class MicInputTest {
 
         assertTrue(levels.get(0).inputClipping());
         assertEquals(-12.0, levels.get(0).peakDbfs(), 1e-3);
+    }
+
+    @Test
+    void yinDetectsLowBaritoneRegisterWithMicInputBufferSize() {
+        // Lowest written notes on baritone sax sound 65-92 Hz (A3-F4).
+        for (float hz : new float[]{65.4f, 73.4f, 77.8f, 82.4f, 87.3f, 92.5f}) {
+            float[] samples = new float[MicInput.BUFFER_SIZE];
+            for (int i = 0; i < samples.length; i++) {
+                samples[i] = (float) (0.1 * Math.sin(2.0 * Math.PI * hz * i / MicInput.SAMPLE_RATE));
+            }
+            PitchDetectionResult result =
+                    new Yin(MicInput.SAMPLE_RATE, MicInput.BUFFER_SIZE).getPitch(samples);
+            assertTrue(result.isPitched(), "YIN should detect " + hz + " Hz");
+            assertEquals(hz, result.getPitch(), 1.0f, "YIN pitch for " + hz + " Hz");
+        }
     }
 
     @Test

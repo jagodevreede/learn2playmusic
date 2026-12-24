@@ -37,15 +37,24 @@ import java.util.function.Consumer;
  */
 public class MicInput {
 
-    /** Consecutive unpitched frames before {@link PitchListener#onSilence()} fires. */
-    private static final int SILENCE_FRAMES = 5;
+    /**
+     * Consecutive unpitched frames before {@link PitchListener#onSilence()} fires.
+     * At the 1024-sample hop with 44.1 kHz audio that is ~70 ms.
+     */
+    private static final int SILENCE_FRAMES = 3;
     /** Minimum stable pitch duration before any listener receives a detection. */
     static final long MIN_PITCH_DURATION_NS = 50_000_000L;
 
     static final int SAMPLE_RATE = 44100;
-    /** Dispatcher/YIN buffer; the two must match or YIN sees only a slice of each event. */
-    static final int BUFFER_SIZE = 1024;
-    static final int OVERLAP = 512;
+    /**
+     * Dispatcher/YIN buffer; the two must match or YIN sees only a slice of each event.
+     * TarsosDSP's YIN only uses half the buffer as its lag range, so 1024 capped
+     * detection at ~86 Hz and missed/clamped the baritone's lowest written notes
+     * (A3-F4 sound ~65-92 Hz). 2048/1024 lowers the floor to ~43 Hz with a
+     * ~23 ms frame hop, keeping the entire instrument range detectable.
+     */
+    static final int BUFFER_SIZE = 2048;
+    static final int OVERLAP = 1024;
     /** Raw mic samples at/above this magnitude are clipped at the ADC. */
     static final float CLIP_THRESHOLD = 0.999f;
 
