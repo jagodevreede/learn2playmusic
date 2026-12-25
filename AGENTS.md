@@ -10,6 +10,12 @@ This file is for developers and agents. `README.md` is the user-facing source of
 - CI workflows live in `.github/workflows/` (`latest.yml`, `release.yml`); no formatter/lint/typecheck config or Maven wrapper here. Don't invent those commands.
 - Desktop packaging: `./scripts/package-desktop.sh` (macOS/Linux) and `./scripts/package-windows.ps1` (Windows) build self-contained packages with JDK `jpackage` under `target/package/`. They build for the host OS and architecture only.
 
+## Commit conventions
+
+- Use Conventional Commits: `<type>(<optional scope>): <summary>` (for example `feat(audio): add configurable note-start pitch gate`). Start the summary lowercase, use imperative mood, and keep it under ~72 characters with no trailing period. Keep an explanatory body when useful.
+- Types: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `build`, `ci`. Common scopes: `core`, `desktop`, `audio`, `scoring`. Mark breaking changes with `!` after the type/scope or a `BREAKING CHANGE:` footer.
+- The entire history uses this format; new commits should too.
+
 ## Desktop packaging (jpackage)
 
 - `scripts/package-desktop.sh` handles macOS and Linux x86_64/ARM64; `scripts/package-windows.ps1` mirrors it for Windows x86_64. Both run Maven `package` + `dependency:copy-dependencies`, create `target/package/input`, separate modular JavaFX jars from the placeholder jars, run `jpackage --type app-image`, then build the final artifact: DMG from the `.app` on macOS, `.tar.gz` of the app image on Linux, or `.zip` of the app image on Windows.
