@@ -45,45 +45,6 @@ build details and unsigned-app warnings.
   used by the standalone desktop launch.
 - Launch with `mvn -q exec:java -pl desktop -Dexec.mainClass=com.learn2playmusic.desktop.Main`
 
-### Build a self-contained desktop app
-
-On macOS or Linux with JDK 23+ (which includes `jpackage`; built and tested with JDK 25) and Maven:
-
-```bash
-./scripts/package-desktop.sh
-```
-
-On Windows in PowerShell with JDK 23+ (built and tested with JDK 25) and Maven:
-
-```powershell
-./scripts/package-windows.ps1
-```
-
-Each build targets the host OS and architecture. Users do not need Java.
-
-| Host | Output under `target/package/` |
-| --- | --- |
-| Intel macOS | `Learn2PlayMusic-osx-x86_64-1.0.0.dmg` |
-| Apple Silicon macOS | `Learn2PlayMusic-osx-aarch64-1.0.0.dmg` |
-| Linux x86_64 | `Learn2PlayMusic-linux-x86_64-1.0.0.tar.gz` — extract and run `Learn2PlayMusic/bin/Learn2PlayMusic` |
-| Linux ARM64 | `Learn2PlayMusic-linux-aarch64-1.0.0.tar.gz` — extract and run `Learn2PlayMusic/bin/Learn2PlayMusic` |
-| Windows x86_64 | `Learn2PlayMusic-windows-x86_64-1.0.0.zip` — extract and run `Learn2PlayMusic\Learn2PlayMusic.exe` |
-
-The unpacked app image is also left in `target/package/` (`Learn2PlayMusic.app`
-on macOS, `Learn2PlayMusic` on Windows and Linux).
-
-- `APP_VERSION` defaults to `1.0.0` (macOS requires the first bundle-version
-  component to be at least 1); override with `APP_VERSION=1.2.3`.
-  `ARTIFACT_VERSION` changes only the artifact filename (defaults to
-  `APP_VERSION`; pass e.g. `1.2.3-SNAPSHOT` to keep a snapshot suffix while the
-  bundle version stays numeric). Use `SKIP_ARCHIVE=1` for an app image only,
-  or `SKIP_TESTS=1` to skip tests.
-- The builds are self-contained but unsigned. On macOS Gatekeeper may require
-  allowing a downloaded app under System Settings → Privacy & Security; on
-  Windows SmartScreen may show a warning. On first microphone use the OS asks
-  for microphone permission. Linux ARM64 uses JavaFX's provided (not
-  officially supported) aarch64 artifacts; there is no Windows ARM64 build.
-
 ### Latest main build
 
 Every push to `main` (except markdown-only changes) runs the automatically
@@ -270,3 +231,42 @@ quality and breaks the multiplier — the maximum cannot be reached early.
   Note duration checking is still a TODO.
 - **Hard**: right note at the right time (±30ms full, ±150ms max) — the "real tempo" rule.
 - Pitch: ±50¢ full credit, falls to 0 by ±200¢ (Easy uses ±50¢ as the pass window).
+
+## Build a self-contained desktop app
+
+On macOS or Linux with JDK 23+ (which includes `jpackage`; built and tested with JDK 25) and Maven:
+
+```bash
+./scripts/package-desktop.sh
+```
+
+On Windows in PowerShell with JDK 23+ (built and tested with JDK 25) and Maven:
+
+```powershell
+./scripts/package-windows.ps1
+```
+
+Each build targets the host OS and architecture. Users do not need Java.
+
+| Host | Output under `target/package/` |
+| --- | --- |
+| Intel macOS | `Learn2PlayMusic-osx-x86_64-1.0.0.dmg` |
+| Apple Silicon macOS | `Learn2PlayMusic-osx-aarch64-1.0.0.dmg` |
+| Linux x86_64 | `Learn2PlayMusic-linux-x86_64-1.0.0.tar.gz` — extract and run `Learn2PlayMusic/bin/Learn2PlayMusic` |
+| Linux ARM64 | `Learn2PlayMusic-linux-aarch64-1.0.0.tar.gz` — extract and run `Learn2PlayMusic/bin/Learn2PlayMusic` |
+| Windows x86_64 | `Learn2PlayMusic-windows-x86_64-1.0.0.zip` — extract and run `Learn2PlayMusic\Learn2PlayMusic.exe` |
+
+The unpacked app image is also left in `target/package/` (`Learn2PlayMusic.app`
+on macOS, `Learn2PlayMusic` on Windows and Linux).
+
+- `APP_VERSION` defaults to `1.0.0` (macOS requires the first bundle-version
+  component to be at least 1); override with `APP_VERSION=1.2.3`.
+  `ARTIFACT_VERSION` changes only the artifact filename (defaults to
+  `APP_VERSION`; pass e.g. `1.2.3-SNAPSHOT` to keep a snapshot suffix while the
+  bundle version stays numeric). Use `SKIP_ARCHIVE=1` for an app image only,
+  or `SKIP_TESTS=1` to skip tests.
+- The builds are self-contained but unsigned. On macOS Gatekeeper may require
+  allowing a downloaded app under System Settings → Privacy & Security; on
+  Windows SmartScreen may show a warning. On first microphone use the OS asks
+  for microphone permission. Linux ARM64 uses JavaFX's provided (not
+  officially supported) aarch64 artifacts; there is no Windows ARM64 build.
