@@ -29,3 +29,6 @@ scene.png
 
 # JReleaser local output
 out/
+
+# Temporary files
+temp/
