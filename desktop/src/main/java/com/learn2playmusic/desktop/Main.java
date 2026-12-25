@@ -1216,12 +1216,30 @@ public class Main extends Application {
     private void shutdownApp() {
         stopTimeBonusTimer();
         closeSummary();
+        // Cancel staging before stopping the mic so the private take is
+        // discarded rather than finalized.
+        if (takeRecorder != null && takeRecorder.isRecording()) {
+            takeRecorder.cancelTake();
+        }
+        // Stop every run/audio worker (metronome scheduler, play-through,
+        // mic capture) so none of them outlives the JavaFX application.
+        runState = RunState.IDLE;
+        updatePitchListenerEnabled();
+        if (pitchListener != null) pitchListener.setAwaitingFirstNote(false);
+        if (scheduledPlayback != null) {
+            scheduledPlayback.stop();
+            scheduledPlayback = null;
+        }
+        if (metronome != null) {
+            metronome.stop();
+            metronome = null;
+        }
+        if (micInput != null) {
+            micInput.stop();
+        }
         if (progressDirty) {
             saveSettings();
             progressDirty = false;
-        }
-        if (takeRecorder != null && takeRecorder.isRecording()) {
-            takeRecorder.cancelTake();
         }
         if (exporter != null) {
             exporter.close();

@@ -7,6 +7,7 @@ import javax.sound.sampled.SourceDataLine;
 import java.util.Random;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -152,7 +153,7 @@ public class Metronome {
             if (clock != null) {
                 clock.setBeatPeriodMs(periodMs);
             }
-            scheduler = Executors.newSingleThreadScheduledExecutor();
+            scheduler = Executors.newSingleThreadScheduledExecutor(schedulerThreadFactory());
             scheduler.scheduleAtFixedRate(() -> {
                 if (running) {
                     int beat = beatCount.incrementAndGet();
@@ -210,6 +211,19 @@ public class Metronome {
             line.close();
             line = null;
         }
+    }
+
+    /**
+     * Daemon scheduler thread: stopping the metronome is still the caller's
+     * job, but a stray click track must never keep the JVM alive after the
+     * window closes.
+     */
+    static ThreadFactory schedulerThreadFactory() {
+        return runnable -> {
+            Thread thread = new Thread(runnable, "metronome");
+            thread.setDaemon(true);
+            return thread;
+        };
     }
 
     public void setBeatListener(BeatListener listener) {
