@@ -17,6 +17,26 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
 - **First-note start**: optionally begin a scored run on your first played note instead of pressing Play Through (no count-in)
 - **Temporary audio staging**: scored runs keep a private temporary WAV for on-demand export; there is no recording button, automatic MP3 saving, or saved take file
 
+## Download
+
+Download the latest build for your platform from the rolling
+[`latest` release](https://github.com/jagodevreede/learn2playmusic/releases/tag/latest):
+
+| Platform | Download |
+| --- | --- |
+| Intel macOS | [Learn2PlayMusic-osx-x86_64-1.0.0-SNAPSHOT.dmg](https://github.com/jagodevreede/learn2playmusic/releases/download/latest/Learn2PlayMusic-osx-x86_64-1.0.0-SNAPSHOT.dmg) |
+| Apple Silicon macOS | [Learn2PlayMusic-osx-aarch64-1.0.0-SNAPSHOT.dmg](https://github.com/jagodevreede/learn2playmusic/releases/download/latest/Learn2PlayMusic-osx-aarch64-1.0.0-SNAPSHOT.dmg) |
+| Linux x86_64 | [Learn2PlayMusic-linux-x86_64-1.0.0-SNAPSHOT.tar.gz](https://github.com/jagodevreede/learn2playmusic/releases/download/latest/Learn2PlayMusic-linux-x86_64-1.0.0-SNAPSHOT.tar.gz) |
+| Linux ARM64 | [Learn2PlayMusic-linux-aarch64-1.0.0-SNAPSHOT.tar.gz](https://github.com/jagodevreede/learn2playmusic/releases/download/latest/Learn2PlayMusic-linux-aarch64-1.0.0-SNAPSHOT.tar.gz) |
+| Windows x86_64 | [Learn2PlayMusic-windows-x86_64-1.0.0-SNAPSHOT.zip](https://github.com/jagodevreede/learn2playmusic/releases/download/latest/Learn2PlayMusic-windows-x86_64-1.0.0-SNAPSHOT.zip) |
+
+The downloads are self-contained and include Java. On macOS, extract the DMG
+and drag the app to Applications. On Linux, extract the `.tar.gz` and run
+`Learn2PlayMusic/bin/Learn2PlayMusic`. On Windows, extract the `.zip` and run
+`Learn2PlayMusic\Learn2PlayMusic.exe`. See
+[Build a self-contained desktop app](#build-a-self-contained-desktop-app) for
+build details and unsigned-app warnings.
+
 ## Setup
 - Java 23+ (JavaFX 25 requires JDK 23+; built and tested with Zulu 25.0.3) and Maven 3.10+
 - Run `mvn -q install` from the repo root before launching to build both modules
