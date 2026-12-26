@@ -43,8 +43,6 @@ public final class SettingsMenuView extends StackPane {
     private final SessionSettings settings;
     private final Listener listener;
     private final PracticeRoomBackdrop backdrop = new PracticeRoomBackdrop();
-    private final Tooltip countInUnavailableTooltip = new Tooltip(
-            "Count-in is not available when starting on the first note.");
 
     private final ArrowSelector<Integer> countInSelector;
     private final ArrowSelector<String> tempoSelector;
@@ -185,14 +183,6 @@ public final class SettingsMenuView extends StackPane {
         soundSelector.setValue(settings.getMetronomeSound());
         countInSelector.setValue(settings.getCountInBars());
         noteStartControl.setNoteStartMs(settings.getNoteStartMs());
-
-        boolean countInAvailable = settings.isCountInAvailable();
-        countInSelector.setDisable(!countInAvailable);
-        if (countInAvailable) {
-            Tooltip.uninstall(countInSelector, countInUnavailableTooltip);
-        } else {
-            Tooltip.install(countInSelector, countInUnavailableTooltip);
-        }
     }
 
     public void setMetronomeState(boolean running, boolean available) {

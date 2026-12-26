@@ -469,10 +469,10 @@ public final class SessionSettings {
     public double getManualBpm() { return manualBpm; }
     public Metronome.Sound getMetronomeSound() { return metronomeSound; }
     public int getCountInBars() { return countInBars; }
-    /** Count-in is meaningless when the score starts on the player's first note. */
-    public boolean isCountInAvailable() { return mode != Mode.FIRST_NOTE; }
-    /** Effective count-in for the active mode; the saved value is left untouched. */
-    public int effectiveCountInBars() { return isCountInAvailable() ? countInBars : 0; }
+    /** Count-in is always available; first-note runs trigger it on demand. */
+    public boolean isCountInAvailable() { return true; }
+    /** Effective count-in bars used when a count-in is requested. */
+    public int effectiveCountInBars() { return countInBars; }
     public Difficulty getDifficulty() { return difficulty; }
     public int getPitchCents() { return pitchCents; }
     public int getTimingMs() { return timingMs; }

@@ -73,7 +73,7 @@ class SessionSettingsTest {
     }
 
     @Test
-    void firstNoteModeDisablesCountInButPreservesTheSavedValue() throws IOException {
+    void firstNoteModeKeepsCountInAvailableForOnDemandTriggers() throws IOException {
         Path file = tempDir.resolve("settings.properties");
         SessionSettings s = SessionSettings.defaults();
         s.applyValue(SessionSettings.KEY_MODE, "first-note");
@@ -83,8 +83,8 @@ class SessionSettingsTest {
         SessionSettings loaded = SessionSettings.load(file);
         assertEquals(SessionSettings.Mode.FIRST_NOTE, loaded.getMode());
         assertEquals(4, loaded.getCountInBars());
-        assertFalse(loaded.isCountInAvailable());
-        assertEquals(0, loaded.effectiveCountInBars());
+        assertTrue(loaded.isCountInAvailable());
+        assertEquals(4, loaded.effectiveCountInBars());
 
         // Legacy underscore spelling is still accepted.
         loaded.applyValue(SessionSettings.KEY_MODE, "first_note");

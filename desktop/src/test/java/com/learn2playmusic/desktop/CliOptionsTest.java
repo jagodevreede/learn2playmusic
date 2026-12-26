@@ -90,15 +90,15 @@ class CliOptionsTest {
     }
 
     @Test
-    void firstNoteModeIsParsedAndIgnoresCountIn() {
+    void firstNoteModeIsParsedAndKeepsCountInForOnDemandTriggers() {
         CliOptions cli = CliOptions.parse(new String[]{
                 "--mode", "first-note", "--count-in", "4"});
         assertFalse(cli.hasErrors());
         SessionSettings s = SessionSettings.defaults();
         cli.applyTo(s);
         assertEquals(SessionSettings.Mode.FIRST_NOTE, s.getMode());
-        assertEquals(4, s.getCountInBars(), "saved count-in is preserved for other modes");
-        assertEquals(0, s.effectiveCountInBars());
+        assertEquals(4, s.getCountInBars());
+        assertEquals(4, s.effectiveCountInBars());
     }
 
     @Test

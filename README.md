@@ -77,7 +77,8 @@ checksum. Configuration lives in `jreleaser.yml`.
    progress reached in that level; the selected tile's preview lists title,
    written range, tempo, bars, notes and best progress. Selecting a level
    generates it with the current instrument's transposition and goes straight
-   to the play screen. Press `Esc` or `[ ‹ Main menu ]` to return.
+   to the play screen, auto-armed on the first note. Press `Esc` or
+   `[ ‹ Main menu ]` to return.
 
    **Prima Vista** is sight-reading practice. Pick a written **LOWEST NOTE /
    HIGHEST NOTE** range (clamped to the instrument's playable range) and one of
@@ -98,12 +99,14 @@ checksum. Configuration lives in `jreleaser.yml`.
    - **Score**: the selected generated exercise, a custom MusicXML file, or a
      recent custom file (a preview shows title, notes, bars and score tempo)
    - **Session mode**: Guided practice (count-in + play-through + scoring), Start
-     on first note (scored run that begins with your first note; no count-in),
-     Free practice (mic + click, no scoring) or Tuner only
+     on first note (scored run that begins with your first note, with an optional
+     count-in triggered from the play screen), Free practice (mic + click, no
+     scoring) or Tuner only
    - **Start behaviour**: start the click track automatically (the microphone
      always starts with the session)
    - **Tempo & click**: auto from score or manual BPM, metronome sound, count-in
-     bars (disabled in first-note mode; the saved value is kept for other modes)
+     bars (used by the play screen's Start count-in button and Restart in
+     first-note runs)
    - **Difficulty & judging**: Easy / Medium / Hard
    - **Audio & hardware / Appearance**: A4 reference pitch, feedback colours,
      "remember these settings"
@@ -119,15 +122,20 @@ checksum. Configuration lives in `jreleaser.yml`.
    no on/off control for it. `[ Setup ]` returns to the setup screen, and back
    buttons/`Esc` return to where you came from (exercise library for a generated
    exercise, otherwise the main menu).
-6. Use `▶ Play Through` and `[ ■ Stop ]` to run or stop an exercise. In
-   first-note mode the button reads `[ ● Arm first-note run ]`: press it, then
-   play the first note — the click, cursor and scoring begin together on that
-   onset, with no count-in. Low-confidence noise does not trigger the run, and
-   the first note is judged on pitch with timing ignored. Pressing Stop while
-   armed cancels the run. When the last note is released the run stops
-   automatically and opens the completion summary; pressing Stop ends the run
-   immediately without a summary. The HUD shows score/streak and, in Prima
-   Vista, the remaining time bonus.
+6. Use `▶ Play Through`, `[ ■ Stop ]` and `[ ↻ Restart ]` to run, stop or
+   restart an exercise. Exercises and Prima Vista always start in first-note
+   mode: the play screen is armed automatically and waits for your first note,
+   after which the click, cursor and scoring begin together on that onset.
+   Low-confidence noise does not trigger the run, and the first note is judged
+   on pitch with timing ignored. While armed, the Play button becomes
+   `[ ▶ Start count-in ]` (or `[ ▶ Start now ]` with 0 count-in bars) to play a
+   count-in and start immediately. After at least one note has been played,
+   `[ ↻ Restart ]` resets the run: it plays the configured count-in if count-in
+   bars are greater than 0, otherwise it simply re-arms for the first note.
+   Pressing Stop while armed cancels the run. When the last note is released the
+   run stops automatically and opens the completion summary; pressing Stop ends
+   the run immediately without a summary. The HUD shows score/streak and, in
+   Prima Vista, the remaining time bonus.
 7. **Completion summary** shows final score/maximum, the Prima Vista
    note-score + time-bonus breakdown (with ideal/full-bonus and zero-bonus
    times), good and wrong note counts, pitch/timing errors, best streak, total
@@ -160,7 +168,7 @@ mvn -q exec:java -pl desktop \
 
 Common options: `--score <file>` (also accepted as a positional argument),
 `--mode guided|free|first-note|tuner`, `--tempo auto|<bpm>`, `--metro-sound CLICK|KICK|RIMSHOT|WOODBLOCK|COWBELL|NONE`,
-`--count-in 0|1|2|4` (accepted but ignored in first-note mode), `--difficulty easy|medium|hard`,
+`--count-in 0|1|2|4` (used by Start count-in and Restart in first-note mode), `--difficulty easy|medium|hard`,
 `--start-click[=false]`, `--feedback[=false]`,
 `--note-cutoff <dbfs>` (note-level cutoff −48..0, default −30 dBFS),
 `--note-start-ms <ms>` (minimum stable pitch before a note counts, 20–250 ms, default 50 ms),

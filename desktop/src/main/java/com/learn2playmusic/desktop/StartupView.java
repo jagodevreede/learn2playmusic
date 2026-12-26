@@ -175,7 +175,8 @@ public final class StartupView extends VBox {
         row.setAlignment(Pos.CENTER_LEFT);
         card.getChildren().addAll(row,
                 label("Guided: count-in + play-through + scoring. Start on first note: guided scoring"
-                                + " with no count-in \u2014 play the first note to begin. Free: mic and click, no scoring.",
+                                + " begins on your first note (a count-in can be triggered from the play screen)."
+                                + " Free: mic and click, no scoring.",
                         "hint-label"),
                 namedRow("Start behaviour", startClickBox));
         return card;

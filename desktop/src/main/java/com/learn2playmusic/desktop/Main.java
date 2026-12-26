@@ -163,6 +163,9 @@ public class Main extends Application {
     private HBox tunerFooter;
     private Button playBtn;
     private Button stopBtn;
+    private Button restartBtn;
+    /** True once at least one note has been judged in the current run. */
+    private boolean notesPlayedInRun = false;
 
     private Label headerKickerLabel;
     private Label titleLabel;
@@ -464,7 +467,11 @@ public class Main extends Application {
             if (isLoadedPrimaVista() && runState == RunState.IDLE) {
                 startPrimaVistaReplay();
             } else if (activeMode == SessionSettings.Mode.FIRST_NOTE) {
-                armFirstNoteRun();
+                if (runState == RunState.ARMED) {
+                    startCountInThenRun();
+                } else {
+                    armFirstNoteRun();
+                }
             } else {
                 startPlayThrough();
             }
@@ -474,6 +481,11 @@ public class Main extends Application {
         stopBtn.getStyleClass().add("secondary-button");
         stopBtn.setDisable(true);
         stopBtn.setOnAction(e -> stopPlayThrough());
+
+        restartBtn = new Button("[ \u21BB Restart ]");
+        restartBtn.getStyleClass().add("secondary-button");
+        restartBtn.setDisable(true);
+        restartBtn.setOnAction(e -> restartRun());
     }
 
     private SettingsMenuView.Listener createSettingsMenuListener() {
@@ -510,6 +522,7 @@ public class Main extends Application {
                 settings.clearCliOverride(SessionSettings.KEY_COUNT_IN);
                 barsBefore = settings.getCountInBars();
                 updateCountInHeader();
+                updatePlayButtonLabel();
                 saveSettings();
             }
 
@@ -536,7 +549,7 @@ public class Main extends Application {
     }
 
     private HBox createFooter() {
-        VBox transport = new VBox(5, new HBox(10, playBtn, stopBtn), statusLabel);
+        VBox transport = new VBox(5, new HBox(10, playBtn, stopBtn, restartBtn), statusLabel);
         timeBonusLabel = label("TIME BONUS +" + PrimaVistaTimeBonus.MAX_BONUS
                 + " / " + PrimaVistaTimeBonus.MAX_BONUS, "time-bonus-label");
         timeBonusBar = new ProgressBar(1.0);
@@ -718,10 +731,8 @@ public class Main extends Application {
             loadedPrimaVistaExercise = null;
             Path file = ExerciseStore.write(exercise, settings.getTunerInstrument());
             settings.selectExercise(exercise.id(), file.toString());
-            // Tuner-only is not an exercise session mode; picking a level starts practice.
-            if (settings.getMode() == SessionSettings.Mode.TUNER) {
-                settings.setMode(SessionSettings.Mode.GUIDED);
-            }
+            // Exercises always arm on the first played note.
+            settings.setMode(SessionSettings.Mode.FIRST_NOTE);
             saveSettings();
             startSession();
         } catch (IOException ex) {
@@ -1284,26 +1295,44 @@ public class Main extends Application {
 
     private void updateCountInHeader() {
         countInHeaderLabel.setText(activeMode == SessionSettings.Mode.FIRST_NOTE
-                ? "Starts on first note (no count-in)"
+                ? "Starts on first note \u00B7 count-in " + barsBefore + " bars"
                 : "Count-in: " + barsBefore + " bars");
     }
 
     private void updatePlayButtonLabel() {
-        playBtn.setText(activeMode == SessionSettings.Mode.FIRST_NOTE
-                ? "[ \u25CF Arm first-note run ]" : "[ \u25B6 Play Through ]");
+        if (playBtn == null) return;
+        if (activeMode == SessionSettings.Mode.FIRST_NOTE && runState == RunState.ARMED) {
+            playBtn.setText(barsBefore > 0
+                    ? "[ \u25B6 Start count-in ]" : "[ \u25B6 Start now ]");
+        } else if (activeMode == SessionSettings.Mode.FIRST_NOTE) {
+            playBtn.setText("[ \u25CF Arm first-note run ]");
+        } else {
+            playBtn.setText("[ \u25B6 Play Through ]");
+        }
     }
 
-    /** Disable every control that must stay fixed for the whole run. */
-    private void setRunControlsDisabled(boolean disabled) {
-        playBtn.setDisable(disabled);
-        stopBtn.setDisable(!disabled);
+    /** Enable/disable the transport controls for the current run state. */
+    private void updateRunControls() {
+        if (playBtn == null) return;
+        boolean idle = runState == RunState.IDLE;
+        boolean armed = runState == RunState.ARMED;
+        boolean running = runState == RunState.RUNNING;
+        boolean firstNote = activeMode == SessionSettings.Mode.FIRST_NOTE;
+        boolean hasScore = !expectedNotes.isEmpty();
+        boolean playAvailable = hasScore && (idle || (firstNote && armed));
+        playBtn.setDisable(!playAvailable);
+        stopBtn.setDisable(idle);
+        if (restartBtn != null) {
+            restartBtn.setDisable(!(running && notesPlayedInRun));
+        }
+        updatePlayButtonLabel();
     }
 
     /** Copy the current settings model into the settings menu and derived labels. */
     private void syncPanelFromSettings() {
         barsBefore = settings.effectiveCountInBars();
         updateCountInHeader();
-        updatePlayButtonLabel();
+        updateRunControls();
         updateEffectiveTempo();
         if (settingsMenuView != null) {
             settingsMenuView.refresh();
@@ -1446,7 +1475,7 @@ public class Main extends Application {
             listener.setUiCallback(createPitchUiCallback(listener));
             micInput.addListener(listener);
 
-            playBtn.setDisable(false);
+            updateRunControls();
             statusLabel.setText("Loaded " + expectedNotes.size() + " notes, " + tempoBpm + " bpm");
         } catch (Exception ex) {
             ex.printStackTrace();
@@ -1507,6 +1536,10 @@ public class Main extends Application {
             public void onNoteResult(int noteIndex, boolean correct, int detectedMidiNote) {
                 Platform.runLater(() -> {
                     if (source != pitchListener) return;
+                    if (runState != RunState.IDLE && !notesPlayedInRun) {
+                        notesPlayedInRun = true;
+                        updateRunControls();
+                    }
                     if (runState != RunState.IDLE && loadedExerciseId != null) {
                         // Prima Vista progress is score-based; other generated
                         // exercises still track furthest judged note.
@@ -1744,6 +1777,7 @@ public class Main extends Application {
         int countInBeats = barsBefore * 4;
         startMetronomeWithCountIn(countInBeats);
 
+        notesPlayedInRun = false;
         runState = RunState.RUNNING;
         scheduledPlayback = new ScheduledPlayback(
                 expectedNotes, divisions, sheetMusicView, barsBefore);
@@ -1754,7 +1788,7 @@ public class Main extends Application {
         updatePitchListenerEnabled();
         startTimeBonusRun();
 
-        setRunControlsDisabled(true);
+        updateRunControls();
 
         statusLabel.setText(countInBeats > 0
                 ? "Play-through armed \u2013 count-in " + barsBefore + " bars"
@@ -1787,10 +1821,11 @@ public class Main extends Application {
         // Count-in is unavailable here; beat 1 must stay unset until the note
         // arrives, so configure the clock without starting the metronome.
         clock.configure(tempoBpm, 0);
+        notesPlayedInRun = false;
         runState = RunState.ARMED;
         updatePitchListenerEnabled();
         startTimeBonusRun();
-        setRunControlsDisabled(true);
+        updateRunControls();
 
         statusLabel.setText("Waiting for the first note to begin");
     }
@@ -1821,7 +1856,32 @@ public class Main extends Application {
         scheduledPlayback.setCursorFollowsPlayedNotes(
                 settings.getDifficulty() == Difficulty.EASY);
         scheduledPlayback.start();
+        updateRunControls();
         statusLabel.setText("Play through \u2013 play along!");
+    }
+
+    /** Armed first-note run: pressing Play starts a count-in, then plays through. */
+    private void startCountInThenRun() {
+        if (runState == RunState.ARMED) stopPlayThrough(false, null);
+        if (runState != RunState.IDLE) return;
+        startPlayThrough();
+    }
+
+    /**
+     * Restart the run after at least one note was played. If the user chose a
+     * count-in in settings, play it before restarting; otherwise re-arm for the
+     * first note.
+     */
+    private void restartRun() {
+        if (runState != RunState.RUNNING || !notesPlayedInRun) return;
+        boolean useCountIn = barsBefore > 0;
+        stopPlayThrough(false, null);
+        closeSummary();
+        if (activeMode == SessionSettings.Mode.FIRST_NOTE && !useCountIn) {
+            armFirstNoteRun();
+        } else {
+            startPlayThrough();
+        }
     }
 
     /** Remember the furthest judged note of a non-Prima-Vista generated exercise. */
@@ -1897,7 +1957,8 @@ public class Main extends Application {
             hideTimeBonus();
         }
 
-        setRunControlsDisabled(false);
+        notesPlayedInRun = false;
+        updateRunControls();
         updateMetronomeMenuState();
 
         sheetMusicView.setCursorQuarters(0);
