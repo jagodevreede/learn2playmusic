@@ -3,6 +3,7 @@ package com.learn2playmusic.desktop;
 import com.learn2playmusic.core.scoring.Difficulty;
 import javafx.util.StringConverter;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -12,8 +13,38 @@ final class UiChoices {
     static final String AUTO_TEMPO = "Auto (from score)";
     static final List<String> TEMPO_PRESETS = List.of(
             "60", "70", "80", "90", "100", "110", "120", "140", "160", "180", "200");
+    static final List<Integer> COUNT_IN_OPTIONS = List.of(0, 1, 2, 4);
+    /** Audible sounds shown in pickers; click muting is the separate Play click toggle. */
+    static final List<Metronome.Sound> CLICK_SOUNDS = List.of(
+            Metronome.Sound.CLICK, Metronome.Sound.KICK, Metronome.Sound.RIMSHOT,
+            Metronome.Sound.WOODBLOCK, Metronome.Sound.COWBELL);
 
     private UiChoices() { }
+
+    static List<String> tempoOptions(SessionSettings settings) {
+        List<String> options = new ArrayList<>();
+        options.add(AUTO_TEMPO);
+        options.addAll(TEMPO_PRESETS);
+        String manual = UiFormatting.trimNumber(settings.getManualBpm());
+        if (!options.contains(manual)) {
+            options.add(manual);
+        }
+        return options;
+    }
+
+    static String tempoLabel(String value) {
+        return AUTO_TEMPO.equals(value) ? "Auto (from score)" : value + " BPM";
+    }
+
+    static String soundLabel(Metronome.Sound sound) {
+        if (sound == null) return "";
+        String name = sound.name().toLowerCase(Locale.ROOT);
+        return Character.toUpperCase(name.charAt(0)) + name.substring(1);
+    }
+
+    static String countInLabel(int bars) {
+        return bars == 1 ? "1 bar" : bars + " bars";
+    }
 
     static StringConverter<Metronome.Sound> metronomeSoundConverter() {
         return new StringConverter<>() {

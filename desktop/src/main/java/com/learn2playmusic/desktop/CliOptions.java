@@ -28,8 +28,8 @@ public final class CliOptions {
             SessionSettings.KEY_TUNER_INSTRUMENT);
 
     private static final Set<String> BOOLEAN_KEYS = Set.of(
-            SessionSettings.KEY_START_CLICK, SessionSettings.KEY_FEEDBACK,
-            SessionSettings.KEY_REMEMBER);
+            SessionSettings.KEY_START_CLICK, SessionSettings.KEY_PLAY_CLICK,
+            SessionSettings.KEY_FEEDBACK, SessionSettings.KEY_REMEMBER);
 
     public boolean help;
     public boolean autoStart;
@@ -167,6 +167,7 @@ public final class CliOptions {
                 Tempo & click
                   --tempo auto|<bpm>        Auto from score, or manual tempo 20-300
                   --metro-sound CLICK|KICK|RIMSHOT|WOODBLOCK|COWBELL|NONE
+                  --play-click[=false]      Click during play; count-in stays audible (default: true)
                   --count-in 0|1|2|4       Count-in bars (default: 2)
 
                 Judging & audio

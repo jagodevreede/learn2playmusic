@@ -9,7 +9,7 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
 - **Completion summary and export**: after a scored run's final note is released (or when Stop ends a running exercise), a summary shows the score breakdown (note score and Prima Vista time bonus), good/wrong notes, pitch/timing errors, total time and note lengths. **Details** opens a per-note expected-vs-played trace with millisecond durations; **Export** saves the run's MP3 and, for Prima Vista, its exact MusicXML; **Restart** starts the exercise again from the beginning
 - **Real-time Pitch Detection**: Uses microphone input with TarsosDSP, filtered by the selected instrument's playable range, a configurable note-level cutoff and a minimum stable-pitch hold time
 - **Tuner**: equal-tempered note detection against the selected A4 reference with a cents meter
-- **Metronome**: Built-in metronome with adjustable tempo and CLICK, KICK, RIMSHOT, WOODBLOCK, COWBELL sounds
+- **Metronome**: Built-in metronome with a one-click **Play click: On/Off** toggle and a **BPM ▾** popup (tempo, count-in, click sound) right on the play screen; CLICK, KICK, RIMSHOT, WOODBLOCK and COWBELL sounds. Press **M** to toggle the click
 - **Scoring System**: length-aware maximum (500/750/1000 by difficulty) with a live streak multiplier
 - **Difficulty modes**: Easy (right note only), Medium (forgiving timing), Hard (correct tempo)
 - **Performance Analysis**: Measures timing (±30ms) and pitch (±50 cents) accuracy
@@ -114,7 +114,12 @@ checksum. Configuration lives in `jreleaser.yml`.
 5. During a session the **Settings** header button opens the same full-screen
    settings menu.
 6. Use `▶ Play Through`, `[ ■ Stop ]` and `[ ↻ Restart ]` to run, stop or
-   restart an exercise. Exercises and Prima Vista always start in first-note
+   restart an exercise. Beside them, `[ ♩ Play click: On/Off ]` mutes or unmutes
+   the click during play (also **M**; beat timing, the cursor and count-in stay
+   active, and count-in clicks remain audible), while `[ 80 BPM ▾ ]` opens a
+   compact popup for **Tempo**, **Count-in** and **Click sound**. Tempo is locked
+   during a run; count-in applies to the next run and sound changes apply live.
+   Exercises and Prima Vista always start in first-note
    mode: the play screen is armed automatically and waits for your first note,
    after which the click, cursor and scoring begin together on that onset.
    Low-confidence noise does not trigger the run, and the first note is judged
@@ -165,7 +170,7 @@ mvn -q exec:java -pl desktop \
 
 Common options: `--score <file>` (also accepted as a positional argument),
 `--mode guided|free|first-note|tuner`, `--tempo auto|<bpm>`, `--metro-sound CLICK|KICK|RIMSHOT|WOODBLOCK|COWBELL|NONE`,
-`--count-in 0|1|2|4` (used by Start count-in and count-in restarts), `--difficulty easy|medium|hard`,
+`--play-click[=false]` (click during play; count-in stays audible), `--count-in 0|1|2|4` (used by Start count-in and count-in restarts), `--difficulty easy|medium|hard`,
 `--start-click[=false]`, `--feedback[=false]`,
 `--note-cutoff <dbfs>` (note-level cutoff −48..0, default −30 dBFS),
 `--note-start-ms <ms>` (minimum stable pitch before a note counts, 20–250 ms, default 50 ms),

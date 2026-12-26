@@ -266,6 +266,67 @@
     -fx-cursor: default;
 }
 
+/* Play-screen metronome controls and the BPM popup. */
+.metronome-control {
+    -fx-padding: 9 13;
+    -fx-font-family: "Menlo", "Courier New", monospace;
+    -fx-font-size: 12px;
+}
+
+.metronome-control:focused {
+    -fx-border-color: rgba(255, 242, 216, 0.78);
+}
+
+.secondary-button.metronome-click-on {
+    -fx-background-color: rgba(43, 182, 115, 0.24);
+    -fx-border-color: rgba(79, 211, 143, 0.62);
+    -fx-text-fill: #eafff4;
+}
+
+.secondary-button.metronome-click-on:hover {
+    -fx-background-color: rgba(43, 182, 115, 0.34);
+}
+
+.metronome-popup {
+    -fx-background-color: #1b1611;
+    -fx-background-radius: 12;
+    -fx-border-color: rgba(255, 236, 196, 0.30);
+    -fx-border-radius: 12;
+    -fx-border-width: 1;
+    -fx-padding: 14 14 12 14;
+}
+
+.metronome-popup-title {
+    -fx-text-fill: #d7b878;
+    -fx-font-family: "Menlo", "Courier New", monospace;
+    -fx-font-size: 10px;
+    -fx-font-weight: bold;
+}
+
+.metronome-popup .arrow-selector {
+    -fx-padding: 5 6;
+}
+
+.metronome-popup .arrow-selector:disabled {
+    -fx-opacity: 0.45;
+}
+
+.metronome-popup .arrow-selector-value {
+    -fx-font-size: 15px;
+}
+
+.metronome-popup .arrow-selector-arrow {
+    -fx-font-size: 22px;
+    -fx-padding: 0 7 2 7;
+}
+
+.metronome-popup-hint {
+    -fx-text-fill: rgba(255, 245, 228, 0.62);
+    -fx-font-family: "Menlo", "Courier New", monospace;
+    -fx-font-size: 10px;
+    -fx-padding: 2 0 0 0;
+}
+
 /* ---------- Tuner screen ---------- */
 
 .tuner-screen {

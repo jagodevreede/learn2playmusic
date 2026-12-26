@@ -41,6 +41,8 @@ public class Metronome {
     private volatile byte[] kickAccentBuffer;
     private final int countInBeats;
     private final PlaybackClock clock;
+    /** When false, normal beats are silent but beat events and the count-in keep going. */
+    private volatile boolean clickEnabled = true;
     private SourceDataLine line;
     private ScheduledExecutorService scheduler;
     private final AtomicInteger beatCount = new AtomicInteger(0);
@@ -189,8 +191,10 @@ public class Metronome {
         if (!running || line == null) return;
         byte[] buffer;
         if (beatNumber <= countInBeats) {
-            // Count-in is always audible, even when NONE is selected.
+            // Count-in is always audible, even when the play click is muted.
             buffer = (beatNumber % 4 == 1) ? kickAccentBuffer : kickBuffer;
+        } else if (!clickEnabled) {
+            return;
         } else {
             buffer = (beatNumber % 4 == 1) ? accentBuffer : normalBuffer;
         }
@@ -228,6 +232,19 @@ public class Metronome {
 
     public void setBeatListener(BeatListener listener) {
         this.beatListener = listener;
+    }
+
+    /** Mute/unmute normal beats live; beat events and count-in clicks are unaffected. */
+    public void setClickEnabled(boolean enabled) {
+        this.clickEnabled = enabled;
+    }
+
+    /** Swap the normal and accent click sound live for the next beat. */
+    public void setSound(Sound sound) {
+        if (sound == null) return;
+        this.normalBuffer = buildBuffer(sound, CLICK_DURATION_MS, false);
+        this.accentBuffer = buildBuffer(sound,
+                Math.max(CLICK_DURATION_MS + 40, KICK_DURATION_MS), true);
     }
 
     /**

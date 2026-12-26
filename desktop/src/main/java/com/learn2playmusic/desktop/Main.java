@@ -21,6 +21,7 @@ import javafx.event.ActionEvent;
 import javafx.event.EventHandler;
 import javafx.geometry.Bounds;
 import javafx.geometry.Pos;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.Group;
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -47,6 +48,7 @@ import javafx.scene.shape.Rectangle;
 import javafx.scene.transform.Rotate;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
+import javafx.stage.Popup;
 import javafx.stage.Stage;
 
 import javax.imageio.ImageIO;
@@ -166,6 +168,13 @@ public class Main extends Application {
     private Button playBtn;
     private Button stopBtn;
     private Button restartBtn;
+    private Button playClickBtn;
+    private Button tempoBtn;
+    private Popup tempoPopup;
+    private ArrowSelector<String> popupTempoSelector;
+    private ArrowSelector<Integer> popupCountInSelector;
+    private ArrowSelector<Metronome.Sound> popupSoundSelector;
+    private Label popupHintLabel;
     /** True once at least one note has been judged in the current run. */
     private boolean notesPlayedInRun = false;
 
@@ -365,18 +374,27 @@ public class Main extends Application {
                 || Boolean.getBoolean("demo.notes");
 
         scene.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
-            if (event.getCode() != KeyCode.ESCAPE || event.isConsumed()) return;
-            if (summary != null && summary.open) {
-                closeSummary();
-                event.consume();
-            } else if (tunerActive) {
-                returnFromTuner();
-                event.consume();
-            } else if (currentScreen == Screen.PRACTICE) {
-                goBackFromPractice();
-                event.consume();
-            } else if (currentScreen == Screen.SETTINGS) {
-                returnFromSettings();
+            if (event.isConsumed()) return;
+            if (event.getCode() == KeyCode.ESCAPE) {
+                if (summary != null && summary.open) {
+                    closeSummary();
+                    event.consume();
+                } else if (tunerActive) {
+                    returnFromTuner();
+                    event.consume();
+                } else if (currentScreen == Screen.PRACTICE) {
+                    goBackFromPractice();
+                    event.consume();
+                } else if (currentScreen == Screen.SETTINGS) {
+                    returnFromSettings();
+                    event.consume();
+                }
+            } else if (event.getCode() == KeyCode.M
+                    && currentScreen == Screen.PRACTICE
+                    && !event.isMetaDown() && !event.isControlDown()
+                    && !event.isAltDown() && !event.isShiftDown()
+                    && (summary == null || !summary.open)) {
+                togglePlayClick();
                 event.consume();
             }
         });
@@ -486,6 +504,49 @@ public class Main extends Application {
         restartBtn.getStyleClass().add("secondary-button");
         restartBtn.setDisable(true);
         restartBtn.setOnAction(e -> restartRun());
+
+        playClickBtn = new Button();
+        playClickBtn.getStyleClass().addAll("secondary-button", "metronome-control");
+        playClickBtn.setOnAction(e -> togglePlayClick());
+
+        tempoBtn = new Button();
+        tempoBtn.getStyleClass().addAll("secondary-button", "metronome-control");
+        tempoBtn.setOnAction(e -> toggleTempoPopup());
+
+        createTempoPopup();
+        updateMetronomeControls();
+    }
+
+    private void createTempoPopup() {
+        tempoPopup = new Popup();
+        tempoPopup.setAutoFix(true);
+        tempoPopup.setAutoHide(true);
+        tempoPopup.setHideOnEscape(true);
+        tempoPopup.setConsumeAutoHidingEvents(true);
+
+        popupTempoSelector = new ArrowSelector<>("TEMPO",
+                UiChoices.tempoOptions(settings), UiChoices::tempoLabel, 170);
+        popupTempoSelector.setOnChanged(this::applyTempoValue);
+
+        popupCountInSelector = new ArrowSelector<>("COUNT-IN",
+                UiChoices.COUNT_IN_OPTIONS, UiChoices::countInLabel, 170);
+        popupCountInSelector.setOnChanged(this::applyCountInBars);
+
+        popupSoundSelector = new ArrowSelector<>("CLICK SOUND",
+                UiChoices.CLICK_SOUNDS, UiChoices::soundLabel, 170);
+        popupSoundSelector.setOnChanged(this::applyMetronomeSound);
+
+        Label heading = label("METRONOME", "metronome-popup-title");
+        popupHintLabel = label("", "metronome-popup-hint");
+        popupHintLabel.setWrapText(true);
+        VBox content = new VBox(8, heading,
+                popupTempoSelector, popupCountInSelector, popupSoundSelector, popupHintLabel);
+        content.getStyleClass().add("metronome-popup");
+        content.setPrefWidth(320);
+        content.setMaxWidth(320);
+        content.getStylesheets().add(getClass().getResource(
+                "/com/learn2playmusic/desktop/app.css").toExternalForm());
+        tempoPopup.getContent().add(content);
     }
 
     private SettingsMenuView.Listener createSettingsMenuListener() {
@@ -497,33 +558,17 @@ public class Main extends Application {
 
             @Override
             public void onTempoChanged(String tempoValue) {
-                settings.applyValue(SessionSettings.KEY_TEMPO, tempoValue);
-                settings.clearCliOverride(SessionSettings.KEY_TEMPO);
-                updateEffectiveTempo();
-                // A running metronome must restart so beat 1 and the shared clock
-                // move to the new tempo.
-                if (metronome != null && metronome.isRunning() && runState == RunState.IDLE) {
-                    stopMetronome();
-                    startMetronome();
-                }
-                saveSettings();
+                applyTempoValue(tempoValue);
             }
 
             @Override
             public void onMetronomeSoundChanged(Metronome.Sound sound) {
-                settings.applyValue(SessionSettings.KEY_METRO_SOUND, sound.name());
-                settings.clearCliOverride(SessionSettings.KEY_METRO_SOUND);
-                saveSettings();
+                applyMetronomeSound(sound);
             }
 
             @Override
             public void onCountInChanged(int bars) {
-                settings.applyValue(SessionSettings.KEY_COUNT_IN, Integer.toString(bars));
-                settings.clearCliOverride(SessionSettings.KEY_COUNT_IN);
-                barsBefore = settings.getCountInBars();
-                updateCountInHeader();
-                updatePlayButtonLabel();
-                saveSettings();
+                applyCountInBars(bars);
             }
 
             @Override
@@ -554,7 +599,13 @@ public class Main extends Application {
     }
 
     private HBox createFooter() {
-        VBox transport = new VBox(5, new HBox(10, playBtn, stopBtn, restartBtn), statusLabel);
+        HBox runButtons = new HBox(10, playBtn, stopBtn, restartBtn);
+        runButtons.setAlignment(Pos.CENTER_LEFT);
+        HBox metronomeButtons = new HBox(8, playClickBtn, tempoBtn);
+        metronomeButtons.setAlignment(Pos.CENTER_LEFT);
+        HBox transportRow = new HBox(18, runButtons, metronomeButtons);
+        transportRow.setAlignment(Pos.CENTER_LEFT);
+        VBox transport = new VBox(5, transportRow, statusLabel);
         timeBonusLabel = label("TIME BONUS +" + PrimaVistaTimeBonus.MAX_BONUS
                 + " / " + PrimaVistaTimeBonus.MAX_BONUS, "time-bonus-label");
         timeBonusBar = new ProgressBar(1.0);
@@ -970,6 +1021,7 @@ public class Main extends Application {
 
     /** Show one of the app screens and update all screen-dependent UI. */
     private void showScreen(Screen screen) {
+        hideTempoPopup();
         if (currentScreen != screen) closeSummary();
         if (runState != RunState.IDLE && screen != Screen.PRACTICE) {
             stopPlayThrough();  // don't leave an exercise running in the background
@@ -1101,6 +1153,7 @@ public class Main extends Application {
                 ? scoreTempoBpm : settings.getManualBpm();
         if (pitchListener != null) pitchListener.setTempoBpm(tempoBpm);
         updateTempoLabel();
+        updateMetronomeControls();
     }
 
     /** Persist a tuner/menu instrument change (also clears any CLI override). */
@@ -1169,6 +1222,7 @@ public class Main extends Application {
     private void showSummary(PerformanceReport report, TakeRecorder.Take take,
                              boolean completed) {
         if (report == null) return;
+        hideTempoPopup();
         closeSummary();
         String xml = isLoadedPrimaVista() ? loadedPrimaVistaXml : null;
         SummaryState state = new SummaryState(nextSummaryId++, loadedTitle, xml, take);
@@ -1269,6 +1323,7 @@ public class Main extends Application {
 
     /** Cancel active staging, wait for exports, and remove temp WAVs before quitting. */
     private void shutdownApp() {
+        hideTempoPopup();
         stopTimeBonusTimer();
         closeSummary();
         // Cancel staging before stopping the mic so the private take is
@@ -1316,6 +1371,10 @@ public class Main extends Application {
         if (cli != null) cli.overrides.clear();
         saveSettings();
         syncPanelFromSettings();
+        if (metronome != null) {
+            metronome.setSound(settings.getMetronomeSound());
+            metronome.setClickEnabled(settings.isPlayClick());
+        }
         if (micInput != null) {
             micInput.setGainDb(settings.getMicGainDb());
             micInput.setSelectedInstrument(settings.getTunerInstrument());
@@ -1358,6 +1417,129 @@ public class Main extends Application {
         }
     }
 
+    /** Apply a tempo choice from the settings menu or the footer popup. */
+    private void applyTempoValue(String tempoValue) {
+        settings.applyValue(SessionSettings.KEY_TEMPO, tempoValue);
+        settings.clearCliOverride(SessionSettings.KEY_TEMPO);
+        updateEffectiveTempo();
+        // A running standalone metronome must restart so beat 1 and the shared
+        // clock move to the new tempo. Active runs lock the tempo control.
+        if (metronome != null && metronome.isRunning() && runState == RunState.IDLE) {
+            stopMetronome();
+            startMetronome();
+        }
+        updateMetronomeControls();
+        saveSettings();
+    }
+
+    /** Change the click sound, updating a running metronome live. */
+    private void applyMetronomeSound(Metronome.Sound sound) {
+        if (sound == null) return;
+        settings.applyValue(SessionSettings.KEY_METRO_SOUND, sound.name());
+        settings.clearCliOverride(SessionSettings.KEY_METRO_SOUND);
+        if (metronome != null) metronome.setSound(sound);
+        updateMetronomeControls();
+        saveSettings();
+    }
+
+    /** Change count-in bars; the new value applies to the next run. */
+    private void applyCountInBars(int bars) {
+        settings.applyValue(SessionSettings.KEY_COUNT_IN, Integer.toString(bars));
+        settings.clearCliOverride(SessionSettings.KEY_COUNT_IN);
+        barsBefore = settings.getCountInBars();
+        updateCountInHeader();
+        updatePlayButtonLabel();
+        updateMetronomeControls();
+        saveSettings();
+    }
+
+    /** Footer toggle / M shortcut: mute normal beats without stopping run timing. */
+    private void togglePlayClick() {
+        if (settings == null) return;
+        setPlayClick(!settings.isPlayClick(), true);
+    }
+
+    private void setPlayClick(boolean on, boolean announce) {
+        settings.applyValue(SessionSettings.KEY_PLAY_CLICK, Boolean.toString(on));
+        settings.clearCliOverride(SessionSettings.KEY_PLAY_CLICK);
+        if (metronome != null) metronome.setClickEnabled(on);
+        updateMetronomeControls();
+        saveSettings();
+        if (announce && statusLabel != null) {
+            statusLabel.setText(on ? "Metronome click on" : "Metronome click off");
+        }
+    }
+
+    /** Open/close the compact tempo, count-in and click-sound popup. */
+    private void toggleTempoPopup() {
+        if (tempoPopup == null || tempoBtn == null) return;
+        if (tempoPopup.isShowing()) {
+            tempoPopup.hide();
+            return;
+        }
+        refreshTempoPopup();
+        Bounds bounds = tempoBtn.localToScreen(tempoBtn.getBoundsInLocal());
+        if (bounds == null) return;
+        Node content = tempoPopup.getContent().get(0);
+        content.applyCss();
+        double popupHeight = content.prefHeight(320);
+        double gap = 8;
+        Rectangle2D buttonRect = new Rectangle2D(bounds.getMinX(), bounds.getMinY(),
+                bounds.getWidth(), bounds.getHeight());
+        javafx.stage.Screen screen = javafx.stage.Screen.getScreensForRectangle(buttonRect).stream()
+                .findFirst().orElse(javafx.stage.Screen.getPrimary());
+        Rectangle2D visual = screen.getVisualBounds();
+        double y = bounds.getMaxY() + gap;
+        if (y + popupHeight > visual.getMaxY()) {
+            // Open above the button when the footer is close to the screen bottom.
+            y = Math.max(visual.getMinY(), bounds.getMinY() - gap - popupHeight);
+        }
+        tempoPopup.show(tempoBtn, bounds.getMinX(), y);
+    }
+
+    private void hideTempoPopup() {
+        if (tempoPopup != null) tempoPopup.hide();
+    }
+
+    private void refreshTempoPopup() {
+        if (popupTempoSelector == null) return;
+        popupTempoSelector.setValues(UiChoices.tempoOptions(settings));
+        String tempoValue = settings.getTempoSource() == SessionSettings.TempoSource.AUTO
+                ? UiChoices.AUTO_TEMPO : UiFormatting.trimNumber(settings.getManualBpm());
+        popupTempoSelector.setValue(tempoValue);
+        popupCountInSelector.setValue(settings.getCountInBars());
+        popupSoundSelector.setValue(settings.getMetronomeSound());
+        boolean locked = runState != RunState.IDLE;
+        popupTempoSelector.setDisable(locked);
+        if (popupHintLabel != null) {
+            popupHintLabel.setText(locked
+                    ? "Tempo is locked during a run. Count-in applies to the next run."
+                    : "Count-in applies to the next run \u00B7 sound changes live.");
+        }
+    }
+
+    /** Keep the footer metronome controls (and an open popup) in sync with settings. */
+    private void updateMetronomeControls() {
+        if (playClickBtn != null) {
+            boolean on = settings != null && settings.isPlayClick();
+            playClickBtn.setText("\u2669 Play click: " + (on ? "On" : "Off"));
+            playClickBtn.getStyleClass().remove("metronome-click-on");
+            if (on) playClickBtn.getStyleClass().add("metronome-click-on");
+            setTooltipText(playClickBtn, (on
+                    ? "Mute the click during play (M). "
+                    : "Turn the click on during play (M). ")
+                    + "Count-in stays audible.");
+        }
+        if (tempoBtn != null) {
+            int bpm = (int) Math.round(tempoBpm);
+            tempoBtn.setText(bpm + " BPM \u25BE");
+            setTooltipText(tempoBtn, "Change tempo, count-in and click sound");
+        }
+        if (tempoPopup != null && tempoPopup.isShowing()) {
+            refreshTempoPopup();
+        }
+    }
+
     /** Enable/disable the transport controls for the current run state. */
     private void updateRunControls() {
         if (playBtn == null) return;
@@ -1373,6 +1555,7 @@ public class Main extends Application {
             restartBtn.setDisable(!(running && notesPlayedInRun));
         }
         updatePlayButtonLabel();
+        if (tempoPopup != null && tempoPopup.isShowing()) refreshTempoPopup();
     }
 
     /** Copy the current settings model into the settings menu and derived labels. */
@@ -1661,6 +1844,8 @@ public class Main extends Application {
      */
     private void createAndStartMetronome(int countInBeats, boolean immediateFirstBeat) {
         metronome = new Metronome(tempoBpm, settings.getMetronomeSound(), countInBeats, clock);
+        // Muting only silences normal beats: beat events, cursor and count-in keep going.
+        metronome.setClickEnabled(settings.isPlayClick());
         metronome.setBeatListener(this::onBeat);
         metronome.setImmediateFirstBeat(immediateFirstBeat);
         metronome.start();
@@ -1680,6 +1865,8 @@ public class Main extends Application {
 
     private void startMetronome() {
         if (metronome != null) return;
+        // Explicitly starting the click track always makes it audible.
+        if (!settings.isPlayClick()) setPlayClick(true, false);
         // Standalone click track: configure the clock but don't reset the
         // practice run's score/streak state.
         clock.configure(tempoBpm, 0);

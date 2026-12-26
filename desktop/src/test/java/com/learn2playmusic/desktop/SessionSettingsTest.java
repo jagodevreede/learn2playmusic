@@ -24,6 +24,7 @@ class SessionSettingsTest {
         assertEquals(SessionSettings.TempoSource.AUTO, s.getTempoSource());
         assertEquals(120.0, s.getManualBpm());
         assertEquals(Metronome.Sound.CLICK, s.getMetronomeSound());
+        assertTrue(s.isPlayClick());
         assertEquals(2, s.getCountInBars());
         assertEquals(Difficulty.EASY, s.getDifficulty());
         assertEquals(440.0, s.getReferencePitchHz());
@@ -43,6 +44,7 @@ class SessionSettingsTest {
         s.applyValue(SessionSettings.KEY_MODE, "free");
         s.applyValue(SessionSettings.KEY_TEMPO, "144");
         s.applyValue(SessionSettings.KEY_METRO_SOUND, "COWBELL");
+        s.applyValue(SessionSettings.KEY_PLAY_CLICK, "false");
         s.applyValue(SessionSettings.KEY_COUNT_IN, "4");
         s.applyValue(SessionSettings.KEY_DIFFICULTY, "hard");
         s.applyValue(SessionSettings.KEY_REF_PITCH, "442");
@@ -59,6 +61,7 @@ class SessionSettingsTest {
         assertEquals(SessionSettings.TempoSource.MANUAL, loaded.getTempoSource());
         assertEquals(144.0, loaded.getManualBpm());
         assertEquals(Metronome.Sound.COWBELL, loaded.getMetronomeSound());
+        assertFalse(loaded.isPlayClick());
         assertEquals(4, loaded.getCountInBars());
         assertEquals(Difficulty.HARD, loaded.getDifficulty());
         assertEquals(442.0, loaded.getReferencePitchHz());
@@ -70,6 +73,34 @@ class SessionSettingsTest {
         assertEquals(TransposingInstrument.TENOR_SAX, loaded.getTunerInstrument());
         assertEquals("/tmp/example.mxl", loaded.getScorePath());
         assertEquals(1, loaded.getRecentScores().size());
+    }
+
+    @Test
+    void legacySilentMetronomeLoadsAsPlayClickOffAndKeepsASoundToRestore() throws IOException {
+        Path file = tempDir.resolve("legacy.properties");
+        Files.writeString(file, "metro-sound=NONE\n");
+
+        SessionSettings loaded = SessionSettings.load(file);
+        assertFalse(loaded.isPlayClick());
+        assertEquals(Metronome.Sound.CLICK, loaded.getMetronomeSound(),
+                "silent legacy value must not poison the sound picker");
+
+        loaded.applyValue(SessionSettings.KEY_PLAY_CLICK, "true");
+        assertTrue(loaded.isPlayClick());
+        assertEquals(Metronome.Sound.CLICK, loaded.getMetronomeSound());
+    }
+
+    @Test
+    void explicitPlayClickWinsOverLegacyNoneRegardlessOfFileOrder() throws IOException {
+        for (String text : new String[] {
+                "metro-sound=NONE\nplay-click=true\n",
+                "play-click=true\nmetro-sound=NONE\n"}) {
+            Path file = tempDir.resolve("both.properties");
+            Files.writeString(file, text);
+            SessionSettings loaded = SessionSettings.load(file);
+            assertTrue(loaded.isPlayClick());
+            assertEquals(Metronome.Sound.CLICK, loaded.getMetronomeSound());
+        }
     }
 
     @Test
@@ -153,6 +184,7 @@ class SessionSettingsTest {
         s.applyValue(SessionSettings.KEY_START_CLICK, "true");
         s.applyValue(SessionSettings.KEY_TEMPO, "144");
         s.applyValue(SessionSettings.KEY_METRO_SOUND, "COWBELL");
+        s.applyValue(SessionSettings.KEY_PLAY_CLICK, "false");
         s.applyValue(SessionSettings.KEY_COUNT_IN, "4");
         s.applyValue(SessionSettings.KEY_DIFFICULTY, "hard");
         s.applyValue(SessionSettings.KEY_PITCH_CENTS, "70");
@@ -177,6 +209,7 @@ class SessionSettingsTest {
         assertEquals(defaults.getTempoSource(), s.getTempoSource());
         assertEquals(defaults.getManualBpm(), s.getManualBpm());
         assertEquals(defaults.getMetronomeSound(), s.getMetronomeSound());
+        assertTrue(s.isPlayClick());
         assertEquals(defaults.getCountInBars(), s.getCountInBars());
         assertEquals(Difficulty.EASY, s.getDifficulty());
         assertEquals(defaults.getPitchCents(), s.getPitchCents());

@@ -46,6 +46,7 @@ public final class SessionSettings {
     public static final String KEY_START_CLICK = "start-click";
     public static final String KEY_TEMPO = "tempo";
     public static final String KEY_METRO_SOUND = "metro-sound";
+    public static final String KEY_PLAY_CLICK = "play-click";
     public static final String KEY_COUNT_IN = "count-in";
     public static final String KEY_DIFFICULTY = "difficulty";
     public static final String KEY_PITCH_CENTS = "pitch-cents";
@@ -95,7 +96,10 @@ public final class SessionSettings {
     private boolean startClick = false;
     private TempoSource tempoSource = TempoSource.AUTO;
     private double manualBpm = 120.0;
+    /** Preferred audible click variant; muting is controlled separately by playClick. */
     private Metronome.Sound metronomeSound = Metronome.Sound.CLICK;
+    /** Whether normal beats are audible during play; count-in clicks stay audible. */
+    private boolean playClick = true;
     private int countInBars = 2;
     private Difficulty difficulty = Difficulty.EASY;
     /** Displayed as a TODO placeholder today; kept in the model for later wiring. */
@@ -158,6 +162,14 @@ public final class SessionSettings {
         if (!CURRENT_PROGRESS_VERSION.equals(p.getProperty(KEY_PROGRESS_VERSION))) {
             s.exerciseProgress.keySet().removeIf(id -> id.startsWith("prima-vista/"));
         }
+        // Explicit play-click wins over legacy metro-sound=NONE regardless of file order.
+        if (p.containsKey(KEY_PLAY_CLICK)) {
+            try {
+                s.playClick = parseBoolean(p.getProperty(KEY_PLAY_CLICK));
+            } catch (IllegalArgumentException ignored) {
+                // Keep the value applied by the loop (default true or legacy NONE -> false).
+            }
+        }
         return s;
     }
 
@@ -178,6 +190,7 @@ public final class SessionSettings {
         put(p, KEY_TEMPO, tempoSource == TempoSource.AUTO
                 ? "auto" : UiFormatting.trimNumber(manualBpm));
         put(p, KEY_METRO_SOUND, metronomeSound.name());
+        put(p, KEY_PLAY_CLICK, Boolean.toString(playClick));
         put(p, KEY_COUNT_IN, Integer.toString(countInBars));
         put(p, KEY_DIFFICULTY, difficulty.name());
         put(p, KEY_PITCH_CENTS, Integer.toString(pitchCents));
@@ -229,6 +242,7 @@ public final class SessionSettings {
         tempoSource = source.tempoSource;
         manualBpm = source.manualBpm;
         metronomeSound = source.metronomeSound;
+        playClick = source.playClick;
         countInBars = source.countInBars;
         difficulty = source.difficulty;
         pitchCents = source.pitchCents;
@@ -276,7 +290,16 @@ public final class SessionSettings {
                     manualBpm = bpm;
                 }
             }
-            case KEY_METRO_SOUND -> metronomeSound = parseEnum(Metronome.Sound.class, value);
+            case KEY_METRO_SOUND -> {
+                Metronome.Sound sound = parseEnum(Metronome.Sound.class, value);
+                if (sound == Metronome.Sound.NONE) {
+                    // Legacy/CLI way to mute; keep the preferred sound for toggling back on.
+                    playClick = false;
+                } else {
+                    metronomeSound = sound;
+                }
+            }
+            case KEY_PLAY_CLICK -> playClick = parseBoolean(value);
             case KEY_COUNT_IN -> {
                 int bars = parseInt(value, 0, 4, "count-in");
                 if (bars != 0 && bars != 1 && bars != 2 && bars != 4) {
@@ -468,6 +491,7 @@ public final class SessionSettings {
     public TempoSource getTempoSource() { return tempoSource; }
     public double getManualBpm() { return manualBpm; }
     public Metronome.Sound getMetronomeSound() { return metronomeSound; }
+    public boolean isPlayClick() { return playClick; }
     public int getCountInBars() { return countInBars; }
     /** Count-in is always available; first-note runs trigger it on demand. */
     public boolean isCountInAvailable() { return true; }

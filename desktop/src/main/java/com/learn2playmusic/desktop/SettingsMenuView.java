@@ -15,7 +15,6 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.shape.Rectangle;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -38,8 +37,6 @@ public final class SettingsMenuView extends StackPane {
         default void onMetronomeStop() { }
         default void onResetDefaults() { }
     }
-
-    private static final List<Integer> COUNT_IN_OPTIONS = List.of(0, 1, 2, 4);
 
     private final SessionSettings settings;
     private final Listener listener;
@@ -70,11 +67,11 @@ public final class SettingsMenuView extends StackPane {
         setClip(clip);
 
         countInSelector = new ArrowSelector<>("COUNT-IN",
-                COUNT_IN_OPTIONS, SettingsMenuView::countInLabel, 272);
+                UiChoices.COUNT_IN_OPTIONS, UiChoices::countInLabel, 272);
         tempoSelector = new ArrowSelector<>("TEMPO",
-                tempoOptions(), SettingsMenuView::tempoLabel, 272);
+                UiChoices.tempoOptions(settings), UiChoices::tempoLabel, 272);
         soundSelector = new ArrowSelector<>("METRONOME",
-                List.of(Metronome.Sound.values()), SettingsMenuView::soundLabel, 272);
+                UiChoices.CLICK_SOUNDS, UiChoices::soundLabel, 272);
         noteStartControl = new NoteStartControl(settings.getNoteStartMs(),
                 this.listener::onNoteStartMsChanged, this.listener::onNoteStartCommitted);
 
@@ -180,7 +177,7 @@ public final class SettingsMenuView extends StackPane {
 
     /** Reload every control from the shared settings model. */
     public void refresh() {
-        tempoSelector.setValues(tempoOptions());
+        tempoSelector.setValues(UiChoices.tempoOptions(settings));
         String tempoValue = settings.getTempoSource() == SessionSettings.TempoSource.AUTO
                 ? UiChoices.AUTO_TEMPO : UiFormatting.trimNumber(settings.getManualBpm());
         tempoSelector.setValue(tempoValue);
@@ -202,31 +199,6 @@ public final class SettingsMenuView extends StackPane {
     // ----------------------------------------------------------------------
     // Layout helpers
     // ----------------------------------------------------------------------
-
-    private List<String> tempoOptions() {
-        List<String> options = new ArrayList<>();
-        options.add(UiChoices.AUTO_TEMPO);
-        options.addAll(UiChoices.TEMPO_PRESETS);
-        String manual = UiFormatting.trimNumber(settings.getManualBpm());
-        if (!options.contains(manual)) {
-            options.add(manual);
-        }
-        return options;
-    }
-
-    private static String tempoLabel(String value) {
-        return UiChoices.AUTO_TEMPO.equals(value) ? "Auto (from score)" : value + " BPM";
-    }
-
-    private static String soundLabel(Metronome.Sound sound) {
-        if (sound == null) return "";
-        String name = sound.name().toLowerCase(Locale.ROOT);
-        return Character.toUpperCase(name.charAt(0)) + name.substring(1);
-    }
-
-    private static String countInLabel(int bars) {
-        return bars == 1 ? "1 bar" : bars + " bars";
-    }
 
     private static HBox settingsRow(String name, Region control) {
         Label rowLabel = label(name, "settings-row-label");
