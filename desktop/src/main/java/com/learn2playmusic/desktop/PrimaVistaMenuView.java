@@ -136,7 +136,7 @@ public final class PrimaVistaMenuView extends StackPane {
         Label subtitle = label("Pick a range and register. Every run deals 16 new random measures.",
                 "menu-subtitle");
 
-        Button backBtn = new Button("[ \u2039 Main menu ]");
+        Button backBtn = new Button("\u2039 Main menu");
         backBtn.getStyleClass().add("bracket-button");
         backBtn.setOnAction(e -> this.onBack.run());
         backBtn.setFocusTraversable(false);

@@ -70,7 +70,7 @@ import java.util.Set;
  */
 public class Main extends Application {
 
-    private enum Screen { MENU, EXERCISES, PRIMA_VISTA, STARTUP, PRACTICE, TUNER, SETTINGS }
+    private enum Screen { MENU, EXERCISES, PRIMA_VISTA, PRACTICE, TUNER, SETTINGS }
 
     /** ARMED means the run is waiting for the player's first note. */
     private enum RunState { IDLE, ARMED, RUNNING }
@@ -81,7 +81,6 @@ public class Main extends Application {
     private SessionSettings settings;
     private CliOptions cli;
     private java.nio.file.Path settingsPath;
-    private StartupView startupView;
     private MainMenuView mainMenuView;
     private ExerciseMenuView exerciseMenuView;
     private PrimaVistaMenuView primaVistaMenuView;
@@ -96,7 +95,6 @@ public class Main extends Application {
     private int primaVistaRevealedMeasures = 0;
     private boolean progressDirty;
     private BorderPane header;
-    private Button setupBtn;
     private Screen currentScreen = Screen.MENU;
     /** Where the tuner returns to when its back button is pressed. */
     private Screen tunerReturnScreen = Screen.MENU;
@@ -270,10 +268,6 @@ public class Main extends Application {
             }
         });
         setNodeVisible(summaryView, false);
-        startupView = new StartupView(settings, fileChooser,
-                this::saveSettings, this::startSession,
-                this::openTunerFromSetup, this::resetSettings, this::showMainMenu,
-                this::openExerciseLibrary);
         mainMenuView = new MainMenuView(settings.getTunerInstrument(), settings.getDifficulty(),
                 this::onTunerInstrumentChanged, this::onMenuDifficultyChanged,
                 this::openExerciseLibrary, this::openPrimaVista, this::loadCustomFromMenu,
@@ -292,7 +286,7 @@ public class Main extends Application {
         headerLeft.setAlignment(Pos.CENTER_LEFT);
         VBox headerCenter = new VBox(1, headerKickerLabel, titleLabel, tempoLabel);
         headerCenter.setAlignment(Pos.CENTER);
-        HBox headerButtons = new HBox(8, setupBtn, settingsBtn);
+        HBox headerButtons = new HBox(8, settingsBtn);
         headerButtons.setAlignment(Pos.CENTER_RIGHT);
         VBox headerRight = new VBox(3, headerButtons, countInHeaderLabel);
         headerRight.setAlignment(Pos.TOP_RIGHT);
@@ -321,8 +315,8 @@ public class Main extends Application {
         practiceFooter = createFooter();
         tunerFooter = createTunerFooter();
 
-        // Screen switcher: menu, exercise library, setup, practice, tuner and settings share the window.
-        StackPane screens = new StackPane(practiceCenter, tunerView, startupView,
+        // Screen switcher: menu, exercise library, practice, tuner and settings share the window.
+        StackPane screens = new StackPane(practiceCenter, tunerView,
                 exerciseMenuView, primaVistaMenuView, mainMenuView, settingsMenuView);
         VBox.setVgrow(screens, Priority.ALWAYS);
         StackPane footers = new StackPane(practiceFooter, tunerFooter);
@@ -353,7 +347,7 @@ public class Main extends Application {
         stage.setOnCloseRequest(e -> shutdownApp());
         syncPanelFromSettings();
 
-        // Verification helpers / explicit --autostart skip the setup screen.
+        // Verification helpers / explicit --autostart start the session immediately.
         boolean autoStart = cli.autoStart
                 || Boolean.getBoolean("demo.settings")
                 || Boolean.getBoolean("demo.tuner")
@@ -406,7 +400,7 @@ public class Main extends Application {
                 updateSystemWidth();
                 startSession();
                 if (Boolean.getBoolean("demo.tuner")) tunerView.showDemoValues();
-                if (Boolean.getBoolean("demo.settings") && currentScreen != Screen.STARTUP) {
+                if (Boolean.getBoolean("demo.settings")) {
                     showScreen(Screen.SETTINGS);
                 }
             });
@@ -435,10 +429,6 @@ public class Main extends Application {
 
         settingsBtn = glassGearButton("Settings", e -> openSettingsFromPractice());
 
-        setupBtn = new Button("Setup");
-        setupBtn.getStyleClass().add("glass-button");
-        setupBtn.setOnAction(e -> showScreen(Screen.STARTUP));
-
         // Tuning-fork icon buttons replace the old text button in the header.
         tunerToggleBtn = new Button();
         tunerToggleBtn.getStyleClass().add("tuner-toggle-button");
@@ -460,7 +450,7 @@ public class Main extends Application {
         scoreLabel = label("SCORE: 0000 / 1000", "score-label");
         streakLabel = label("STREAK: 0\u00D7 (\u00D71.00) \uD83D\uDD25", "streak-label");
 
-        playBtn = new Button("[ \u25B6 Play Through ]");
+        playBtn = new Button("\u25B6 Play Through");
         playBtn.getStyleClass().add("primary-button");
         playBtn.setDisable(true);
         playBtn.setOnAction(e -> {
@@ -477,12 +467,12 @@ public class Main extends Application {
             }
         });
 
-        stopBtn = new Button("[ \u25A0 Stop ]");
+        stopBtn = new Button("\u25A0 Stop");
         stopBtn.getStyleClass().add("secondary-button");
         stopBtn.setDisable(true);
         stopBtn.setOnAction(e -> stopPlayThrough());
 
-        restartBtn = new Button("[ \u21BB Restart ]");
+        restartBtn = new Button("\u21BB Restart");
         restartBtn.getStyleClass().add("secondary-button");
         restartBtn.setDisable(true);
         restartBtn.setOnAction(e -> restartRun());
@@ -544,6 +534,11 @@ public class Main extends Application {
             @Override
             public void onMetronomeStop() {
                 stopMetronome();
+            }
+
+            @Override
+            public void onResetDefaults() {
+                resetSettings();
             }
         };
     }
@@ -864,7 +859,7 @@ public class Main extends Application {
         }
     }
 
-    /** Main menu: Load custom picks a MusicXML file and opens it in the setup screen. */
+    /** Main menu: Load custom picks a MusicXML file and starts it on the practice screen. */
     private void loadCustomFromMenu() {
         File selectedFile = fileChooser.showOpenDialog(stage);
         if (selectedFile == null) {
@@ -873,13 +868,13 @@ public class Main extends Application {
         }
         settings.clearCliOverride(SessionSettings.KEY_SCORE);
         settings.rememberScore(selectedFile.getAbsolutePath());
+        settings.setMode(SessionSettings.Mode.FIRST_NOTE);
         loadedExerciseId = null;
         loadedPrimaVistaExercise = null;
         loadedPrimaVistaXml = null;
         closeSummary();
         saveSettings();
-        showScreen(Screen.STARTUP);
-        startupView.setStatus("Score selected \u2014 press Start session when ready");
+        startSession();
     }
 
     /** Main menu: open the full-screen settings menu. */
@@ -930,15 +925,13 @@ public class Main extends Application {
         boolean menu = screen == Screen.MENU;
         boolean library = screen == Screen.EXERCISES;
         boolean primaVista = screen == Screen.PRIMA_VISTA;
-        boolean startup = screen == Screen.STARTUP;
         boolean settingsScreen = screen == Screen.SETTINGS;
 
         setNodeVisible(mainMenuView, menu);
         setNodeVisible(exerciseMenuView, library);
         setNodeVisible(primaVistaMenuView, primaVista);
-        setNodeVisible(startupView, startup);
         setNodeVisible(settingsMenuView, settingsScreen);
-        setNodeVisible(header, !startup && !menu && !library && !primaVista && !settingsScreen);
+        setNodeVisible(header, !menu && !library && !primaVista && !settingsScreen);
         setNodeVisible(practiceCenter, screen == Screen.PRACTICE);
         setNodeVisible(practiceFooter, screen == Screen.PRACTICE);
         setNodeVisible(tunerView, tunerActive);
@@ -971,10 +964,6 @@ public class Main extends Application {
             primaVistaMenuView.refresh();
             primaVistaMenuView.focusExercise(settings.getExerciseId());
             primaVistaMenuView.requestViewFocus();
-            return;
-        }
-        if (startup) {
-            startupView.refresh();
             return;
         }
         if (settingsScreen) {
@@ -1018,14 +1007,6 @@ public class Main extends Application {
         if (target == Screen.TUNER) target = Screen.MENU;
         if (target == Screen.PRACTICE && expectedNotes.isEmpty()) target = Screen.MENU;
         showScreen(target);
-    }
-
-    /** Shortcut from the setup screen: enter the tuner without a score. */
-    private void openTunerFromSetup() {
-        settings.setMode(SessionSettings.Mode.TUNER);
-        saveSettings();
-        showScreen(Screen.TUNER);
-        startMic();
     }
 
     /**
@@ -1272,15 +1253,19 @@ public class Main extends Application {
         if (cli != null) cli.overrides.clear();
         saveSettings();
         syncPanelFromSettings();
-        if (micInput != null) micInput.setGainDb(settings.getMicGainDb());
-        if (micInput != null) micInput.setSelectedInstrument(settings.getTunerInstrument());
-        if (micInput != null) micInput.setNoteCutoffDb(settings.getNoteCutoffDb());
-        if (micInput != null) micInput.setNoteStartMs(settings.getNoteStartMs());
-        if (tunerView != null) tunerView.refreshSystemVolume();
-        if (tunerView != null) tunerView.setInstrument(settings.getTunerInstrument());
-        if (tunerView != null) tunerView.setReferencePitchHz(settings.getReferencePitchHz());
-        if (tunerView != null) tunerView.setNoteCutoffDb(settings.getNoteCutoffDb());
-        if (tunerView != null) tunerView.setNoteStartMs(settings.getNoteStartMs());
+        if (micInput != null) {
+            micInput.setGainDb(settings.getMicGainDb());
+            micInput.setSelectedInstrument(settings.getTunerInstrument());
+            micInput.setNoteCutoffDb(settings.getNoteCutoffDb());
+            micInput.setNoteStartMs(settings.getNoteStartMs());
+        }
+        if (tunerView != null) {
+            tunerView.refreshSystemVolume();
+            tunerView.setInstrument(settings.getTunerInstrument());
+            tunerView.setReferencePitchHz(settings.getReferencePitchHz());
+            tunerView.setNoteCutoffDb(settings.getNoteCutoffDb());
+            tunerView.setNoteStartMs(settings.getNoteStartMs());
+        }
         if (mainMenuView != null) {
             mainMenuView.setInstrument(settings.getTunerInstrument());
             mainMenuView.setDifficulty(settings.getDifficulty());
@@ -1288,9 +1273,8 @@ public class Main extends Application {
         if (settingsMenuView != null) {
             settingsMenuView.setInstrument(settings.getTunerInstrument());
             settingsMenuView.setDifficulty(settings.getDifficulty());
+            settingsMenuView.refresh();
         }
-        startupView.refresh();
-        startupView.setStatus("Settings reset to defaults");
     }
 
     private void updateCountInHeader() {
@@ -1303,11 +1287,11 @@ public class Main extends Application {
         if (playBtn == null) return;
         if (activeMode == SessionSettings.Mode.FIRST_NOTE && runState == RunState.ARMED) {
             playBtn.setText(barsBefore > 0
-                    ? "[ \u25B6 Start count-in ]" : "[ \u25B6 Start now ]");
+                    ? "\u25B6 Start count-in" : "\u25B6 Start now");
         } else if (activeMode == SessionSettings.Mode.FIRST_NOTE) {
-            playBtn.setText("[ \u25CF Arm first-note run ]");
+            playBtn.setText("\u25CF Arm first-note run");
         } else {
-            playBtn.setText("[ \u25B6 Play Through ]");
+            playBtn.setText("\u25B6 Play Through");
         }
     }
 
@@ -1356,9 +1340,9 @@ public class Main extends Application {
     // Actions
     // ----------------------------------------------------------------------
 
-    /** Apply everything configured on the setup screen and start the session. */
+    /** Apply the current settings and start the session. */
     private void startSession() {
-        if (currentScreen != Screen.STARTUP && currentScreen != Screen.MENU
+        if (currentScreen != Screen.MENU
                 && currentScreen != Screen.EXERCISES
                 && currentScreen != Screen.PRIMA_VISTA) return;
 
@@ -1366,7 +1350,7 @@ public class Main extends Application {
             settings.setMode(SessionSettings.Mode.FIRST_NOTE);
             settings.applyValue(SessionSettings.KEY_DIFFICULTY, Difficulty.EASY.name());
             if (!prepareFreshPrimaVistaExercise()) {
-                startupView.setStatus("Could not generate Prima Vista exercise.");
+                statusLabel.setText("Could not generate Prima Vista exercise.");
                 return;
             }
         }
@@ -1376,7 +1360,7 @@ public class Main extends Application {
         String score = settings.getScorePath();
         boolean hasScore = score != null && !score.isBlank() && new File(score).isFile();
         if (mode != SessionSettings.Mode.TUNER && !hasScore) {
-            startupView.setStatus("Choose a score first, or open the tuner.");
+            statusLabel.setText("Choose a score first, or open the tuner.");
             return;
         }
 
@@ -1409,7 +1393,7 @@ public class Main extends Application {
             statusLabel.setText("Free practice \u2013 mic and click ready");
         }
 
-        // Capture after the screen switch so the snapshot shows the session, not setup.
+        // Capture after the screen switch so the snapshot shows the session.
         if (Boolean.getBoolean("demo.screenshot")) {
             Platform.runLater(() -> takeSnapshot(snapshotPath("scene.png").toString()));
         }

@@ -36,6 +36,7 @@ public final class SettingsMenuView extends StackPane {
         default void onNoteStartCommitted() { }
         default void onMetronomeStart() { }
         default void onMetronomeStop() { }
+        default void onResetDefaults() { }
     }
 
     private static final List<Integer> COUNT_IN_OPTIONS = List.of(0, 1, 2, 4);
@@ -50,6 +51,7 @@ public final class SettingsMenuView extends StackPane {
     private final NoteStartControl noteStartControl;
     private final Button metroStartBtn = new Button("Start Metronome");
     private final Button metroStopBtn = new Button("Stop Metronome");
+    private final Button resetBtn = new Button("Reset to defaults");
     private final Button backBtn = new Button("\u2039  Main menu");
     private final Tooltip backTooltip = new Tooltip("Back to the main menu (Esc)");
     private final Label hintLabel = label("", "menu-hint");
@@ -81,14 +83,16 @@ public final class SettingsMenuView extends StackPane {
                 UiChoices.AUTO_TEMPO.equals(value) ? "auto" : value));
         soundSelector.setOnChanged(this.listener::onMetronomeSoundChanged);
 
-        for (Button button : List.of(metroStartBtn, metroStopBtn, backBtn)) {
+        for (Button button : List.of(metroStartBtn, metroStopBtn, resetBtn, backBtn)) {
             button.getStyleClass().add("glass-button");
             button.setFocusTraversable(true);
         }
         metroStartBtn.setOnAction(e -> this.listener.onMetronomeStart());
         metroStopBtn.setOnAction(e -> this.listener.onMetronomeStop());
+        resetBtn.setOnAction(e -> this.listener.onResetDefaults());
         backBtn.setOnAction(e -> this.listener.onBack());
         Tooltip.install(backBtn, backTooltip);
+        Tooltip.install(resetBtn, new Tooltip("Restore all saved settings to their defaults"));
 
         Region scrim = new Region();
         scrim.getStyleClass().add("settings-menu-scrim");
@@ -117,14 +121,14 @@ public final class SettingsMenuView extends StackPane {
         clickCard.setMaxWidth(660);
 
         hintLabel.setText("\u2190 \u2192  Adjust    Tab  Switch field    Esc  Back");
-        HBox footerRow = new HBox(14, backBtn, hintLabel);
+        HBox footerRow = new HBox(12, backBtn, resetBtn);
         footerRow.setAlignment(Pos.CENTER_LEFT);
 
         VBox content = new VBox(kicker, title, subtitle,
                 spacer(16), selectors,
                 spacer(12), noteStartCard,
                 spacer(12), clickCard,
-                spacer(14), footerRow);
+                spacer(14), footerRow, hintLabel);
         content.getStyleClass().add("settings-menu-content");
         content.setAlignment(Pos.CENTER_LEFT);
         content.setFillWidth(false);

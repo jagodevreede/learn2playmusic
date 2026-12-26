@@ -19,8 +19,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * All user-configurable session options, shared by the startup screen, the
- * settings menu and the CLI.
+ * All user-configurable session options, shared by the menus, practice UI
+ * and the CLI.
  *
  * <p>Values are persisted as a plain {@link Properties} file under
  * {@code ~/.learn2playmusic/settings.properties}. CLI-provided values are

@@ -6,7 +6,7 @@ import javafx.util.StringConverter;
 import java.util.List;
 import java.util.Locale;
 
-/** Shared option labels and converters used by the setup and practice controls. */
+/** Shared option labels and converters used by the menu and practice controls. */
 final class UiChoices {
 
     static final String AUTO_TEMPO = "Auto (from score)";

@@ -33,9 +33,9 @@ public final class PerformanceSummaryView extends StackPane {
     private final Label exportHint = label("", "summary-hint");
     private final Label exportStatus = label("", "summary-status");
     private final TextArea detailsArea = new TextArea();
-    private final Button detailsBtn = new Button("[ Details ]");
-    private final Button exportBtn = new Button("[ Export\u2026 ]");
-    private final Button closeBtn = new Button("[ Close ]");
+    private final Button detailsBtn = new Button("Details");
+    private final Button exportBtn = new Button("Export\u2026");
+    private final Button closeBtn = new Button("Close");
     private final Listener listener;
 
     private PerformanceReport report;
@@ -133,8 +133,8 @@ public final class PerformanceSummaryView extends StackPane {
         exportStatus.setText("");
         exportStatus.getStyleClass().remove("error");
         exportBtn.setDisable(!hasAudio && !hasMusicXml);
-        exportBtn.setText("[ Export\u2026 ]");
-        detailsBtn.setText("[ Details ]");
+        exportBtn.setText("Export\u2026");
+        detailsBtn.setText("Details");
         detailsArea.setText(report.detailsText());
         detailsArea.setVisible(false);
         detailsArea.setManaged(false);
@@ -144,7 +144,7 @@ public final class PerformanceSummaryView extends StackPane {
         boolean show = !detailsArea.isVisible();
         detailsArea.setVisible(show);
         detailsArea.setManaged(show);
-        detailsBtn.setText(show ? "[ Hide details ]" : "[ Details ]");
+        detailsBtn.setText(show ? "Hide details" : "Details");
         if (show && report != null) {
             detailsArea.setText(report.detailsText());
             detailsArea.positionCaret(0);
@@ -153,7 +153,7 @@ public final class PerformanceSummaryView extends StackPane {
 
     public void setExporting(boolean exporting) {
         exportBtn.setDisable(exporting);
-        exportBtn.setText(exporting ? "Exporting\u2026" : "[ Export\u2026 ]");
+        exportBtn.setText(exporting ? "Exporting\u2026" : "Export\u2026");
     }
 
     public void setExportStatus(String text, boolean error) {

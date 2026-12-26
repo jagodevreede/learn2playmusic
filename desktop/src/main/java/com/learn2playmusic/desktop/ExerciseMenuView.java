@@ -124,7 +124,7 @@ public final class ExerciseMenuView extends StackPane {
         Label subtitle = label("Pick an exercise type, then choose a level from the grid.",
                 "menu-subtitle");
 
-        Button backBtn = new Button("[ \u2039 Main menu ]");
+        Button backBtn = new Button("\u2039 Main menu");
         backBtn.getStyleClass().add("bracket-button");
         backBtn.setOnAction(e -> this.onBack.run());
         backBtn.setFocusTraversable(false);

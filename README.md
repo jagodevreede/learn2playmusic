@@ -94,34 +94,20 @@ checksum. Configuration lives in `jreleaser.yml`.
    note's release. Pressing the play button again, or leaving and re-selecting,
    generates a new round. Older saved Prima Vista progress is cleared once when
    the format migrates.
-3. **Session setup** (opened by **Load custom**, or `[ Setup ]` from the play
-   screen) configures everything up front:
-   - **Score**: the selected generated exercise, a custom MusicXML file, or a
-     recent custom file (a preview shows title, notes, bars and score tempo)
-   - **Session mode**: Guided practice (count-in + play-through + scoring), Start
-     on first note (scored run that begins with your first note, with an optional
-     count-in triggered from the play screen), Free practice (mic + click, no
-     scoring) or Tuner only
-   - **Start behaviour**: start the click track automatically (the microphone
-     always starts with the session)
-   - **Tempo & click**: auto from score or manual BPM, metronome sound, count-in
-     bars (used by the play screen's Start count-in button and Restart in
-     first-note runs)
-   - **Difficulty & judging**: Easy / Medium / Hard
-   - **Audio & hardware / Appearance**: A4 reference pitch, feedback colours,
-     "remember these settings"
-4. Press `[ ▶ Start session ]`; `[ Open tuner ]` works without a score.
-   Settings and exercise best-progress are saved under
+3. **Load custom** opens a MusicXML file picker and starts the selected score
+   straight on the play screen, auto-armed on the first note.
+4. **Settings** opens the full-screen **Settings menu**: **Tempo** (auto or
+   manual BPM), **Metronome** sound, **Count-in** bars, a **Note start** slider,
+   and **Start/Stop Metronome**. Difficulty is chosen in the main menu and
+   exercise library rather than here. **Reset to defaults** restores all saved
+   settings to their built-in values. The microphone starts automatically for
+   practice and tuner sessions; there is no on/off control for it. Settings and
+   exercise best-progress are saved under
    `~/.learn2playmusic/settings.properties` and restored on the next launch.
-   `[ Reset to defaults ]` clears them.
-5. During a session the **Settings** header button opens the full-screen
-   **Settings menu** bound to the same saved settings: **Tempo**, **Metronome**
-   sound, **Count-in**, a **Note start** slider, and **Start/Stop Metronome**.
-   Difficulty is chosen in the main menu and exercise library rather than here.
-   The microphone starts automatically for practice and tuner sessions; there is
-   no on/off control for it. `[ Setup ]` returns to the setup screen, and back
-   buttons/`Esc` return to where you came from (exercise library for a generated
-   exercise, otherwise the main menu).
+   Back buttons/`Esc` return to where you came from (exercise library for a
+   generated exercise, otherwise the main menu).
+5. During a session the **Settings** header button opens the same full-screen
+   settings menu.
 6. Use `▶ Play Through`, `[ ■ Stop ]` and `[ ↻ Restart ]` to run, stop or
    restart an exercise. Exercises and Prima Vista always start in first-note
    mode: the play screen is armed automatically and waits for your first note,
@@ -155,7 +141,7 @@ checksum. Configuration lives in `jreleaser.yml`.
    exportable audio behind.
 
 ### CLI options
-Every setup option can be passed on the command line. CLI values are **one-off
+Every session option can be passed on the command line. CLI values are **one-off
 overrides**: they are applied for that launch only and are not saved, unless you
 edit that field in the UI. Run with `--help` for the full list.
 

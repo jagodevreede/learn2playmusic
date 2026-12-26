@@ -188,7 +188,7 @@ public final class CliOptions {
                   --no-save                 Never write settings this launch
                   --reset-settings          Ignore saved settings, use built-in defaults
                   --settings-file <path>    Override the settings file location
-                  --autostart, -A           Skip the setup screen and start immediately
+                  --autostart, -A           Start the session immediately
                   --help, -h                Show this help
                 """;
     }
