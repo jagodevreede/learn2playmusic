@@ -43,7 +43,7 @@ esac
 
 for tool in mvn java jpackage jar tar; do
   if ! command -v "$tool" >/dev/null 2>&1; then
-    echo "error: '$tool' is required (use JDK 23+, which includes jpackage)." >&2
+    echo "error: '$tool' is required (use JDK 25+, which includes jpackage)." >&2
     exit 1
   fi
 done

@@ -38,7 +38,7 @@ and drag the app to Applications. On Linux, extract the `.tar.gz` and run
 build details and unsigned-app warnings.
 
 ## Setup
-- Java 23+ (JavaFX 25 requires JDK 23+; built and tested with Zulu 25.0.3) and Maven 3.10+
+- Java 25+ (built and tested with Zulu 25.0.3) and Maven 3.10+
 - Run `mvn -q install` from the repo root before launching to build both modules
   and install `core` for the desktop module. Repeat this after changing `core`:
   `mvn -q test` builds the reactor but does not refresh the installed snapshot
@@ -53,7 +53,7 @@ current `1.0.0-SNAPSHOT` Maven version and JReleaser updates the rolling
 prerelease tagged `latest` with the DMGs, Linux `.tar.gz` archives, Windows
 `.zip` and their SHA-256 checksum. Concurrent runs cancel older ones. Trigger
 it manually from Actions → Latest Build → Run workflow. The bundle version is
-`1.0.0`; change the snapshot version in the POMs (format `x.y.z-SNAPSHOT`,
+`1.0.0`; change the snapshot version in the root POM (format `x.y.z-SNAPSHOT`,
 first number at least 1) to publish a new snapshot version.
 
 ### Publish a GitHub release
@@ -228,13 +228,13 @@ quality and breaks the multiplier — the maximum cannot be reached early.
 
 ## Build a self-contained desktop app
 
-On macOS or Linux with JDK 23+ (which includes `jpackage`; built and tested with JDK 25) and Maven:
+On macOS or Linux with JDK 25+ (which includes `jpackage`; built and tested with JDK 25) and Maven:
 
 ```bash
 ./scripts/package-desktop.sh
 ```
 
-On Windows in PowerShell with JDK 23+ (built and tested with JDK 25) and Maven:
+On Windows in PowerShell with JDK 25+ (built and tested with JDK 25) and Maven:
 
 ```powershell
 ./scripts/package-windows.ps1
