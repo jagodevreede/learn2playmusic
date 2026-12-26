@@ -7,6 +7,8 @@ import javafx.geometry.Pos;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.OverrunStyle;
+import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.Region;
@@ -16,6 +18,7 @@ import javafx.scene.shape.Rectangle;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
 
 /**
@@ -41,11 +44,18 @@ public final class MainMenuView extends StackPane {
     /** Brightness/saturation/contrast grade applied to the room image. */
     record DifficultyGrade(double brightness, double saturation, double contrast) { }
 
+    /** Position of the hidden Resume entry directly beneath Load custom. */
+    private static final int RESUME_ITEM_INDEX = 3;
+    /** Fixed width for the ellipsized sheet-name line so long names never widen the menu. */
+    private static final double RESUME_SHEET_WIDTH = 320;
+
     private final Consumer<TransposingInstrument> onInstrumentChanged;
     private final Consumer<Difficulty> onDifficultyChanged;
     private final List<Item> items = new ArrayList<>();
     private final List<Button> itemButtons = new ArrayList<>();
     private final PracticeRoomBackdrop backdrop = new PracticeRoomBackdrop();
+    private Button resumeButton;
+    private Label resumeSheetLabel;
 
     private final ArrowSelector<TransposingInstrument> instrumentSelector;
     private final ArrowSelector<Difficulty> difficultySelector;
@@ -61,6 +71,7 @@ public final class MainMenuView extends StackPane {
                         Runnable onSelectExercise,
                         Runnable onPrimaVista,
                         Runnable onLoadCustom,
+                        Runnable onResumeCustom,
                         Runnable onSettings,
                         Runnable onTuner,
                         Runnable onExit) {
@@ -81,6 +92,7 @@ public final class MainMenuView extends StackPane {
         items.add(new Item("Select exercise", nonNull(onSelectExercise)));
         items.add(new Item("Prima Vista", nonNull(onPrimaVista)));
         items.add(new Item("Load custom", nonNull(onLoadCustom)));
+        items.add(new Item("\u21B3 Resume", nonNull(onResumeCustom)));
         items.add(new Item("Settings", nonNull(onSettings)));
         items.add(new Item("Tuner", nonNull(onTuner)));
         items.add(new Item("Exit", nonNull(onExit)));
@@ -148,6 +160,24 @@ public final class MainMenuView extends StackPane {
             });
             itemButtons.add(button);
             menuItems.getChildren().add(button);
+            if (i == RESUME_ITEM_INDEX) {
+                resumeButton = button;
+                button.getStyleClass().add("resume-item");
+                button.setText(null);
+                Label resumeTitle = label("\u21B3 Resume", "resume-title");
+                resumeSheetLabel = label("", "resume-sheet");
+                resumeSheetLabel.setMinWidth(Region.USE_PREF_SIZE);
+                resumeSheetLabel.setPrefWidth(RESUME_SHEET_WIDTH);
+                resumeSheetLabel.setMaxWidth(RESUME_SHEET_WIDTH);
+                resumeSheetLabel.setWrapText(false);
+                resumeSheetLabel.setTextOverrun(OverrunStyle.CENTER_ELLIPSIS);
+                VBox resumeGraphic = new VBox(1, resumeTitle, resumeSheetLabel);
+                resumeGraphic.setAlignment(Pos.CENTER_LEFT);
+                button.setGraphic(resumeGraphic);
+                button.setAlignment(Pos.CENTER_LEFT);
+                button.setVisible(false);
+                button.setManaged(false);
+            }
         }
 
         Label hint = label("\u2191 \u2193  Navigate    \u2190 \u2192  Adjust    Tab  Switch field    Enter  Select",
@@ -207,6 +237,50 @@ public final class MainMenuView extends StackPane {
         return difficultySelector.getValue();
     }
 
+    /**
+     * Show or hide the Resume entry directly beneath Load custom.
+     *
+     * @param sheetName filename shown beneath the Resume label (extension trimmed)
+     * @param detail    tooltip/accessible description with the full filename/path
+     */
+    public void setResumeAvailable(boolean available, String sheetName, String detail) {
+        if (resumeButton == null) return;
+        resumeButton.setVisible(available);
+        resumeButton.setManaged(available);
+        if (available) {
+            String displayName = displaySheetName(sheetName);
+            resumeSheetLabel.setText(displayName);
+            String tooltipText = detail != null && !detail.isBlank() ? detail
+                    : "Reopen \"" + (sheetName == null ? "" : sheetName)
+                            + "\" from the beginning";
+            resumeButton.setTooltip(new Tooltip(tooltipText));
+            resumeButton.setAccessibleText("Resume, " + displayName + ", " + tooltipText);
+        } else {
+            resumeSheetLabel.setText("");
+            resumeButton.setTooltip(null);
+            resumeButton.setAccessibleText("Resume");
+        }
+        if (!available && selectedIndex == RESUME_ITEM_INDEX) {
+            select(RESUME_ITEM_INDEX);
+        }
+    }
+
+    public boolean isResumeAvailable() {
+        return resumeButton != null && resumeButton.isVisible();
+    }
+
+    /** Sheet name shown under Resume with a trailing .xml/.mxl extension removed. */
+    static String displaySheetName(String fileName) {
+        if (fileName == null) return "";
+        String name = fileName.trim();
+        String lower = name.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".xml") || lower.endsWith(".mxl")) {
+            String stem = name.substring(0, name.length() - 4);
+            return stem.isEmpty() ? name : stem;
+        }
+        return name;
+    }
+
     // ----------------------------------------------------------------------
     // Shared backdrop helpers (kept here for the main-menu tests/callers)
     // ----------------------------------------------------------------------
@@ -235,9 +309,36 @@ public final class MainMenuView extends StackPane {
     // Menu navigation
     // ----------------------------------------------------------------------
 
+    private boolean[] itemVisibility() {
+        boolean[] visible = new boolean[itemButtons.size()];
+        for (int i = 0; i < visible.length; i++) {
+            Button button = itemButtons.get(i);
+            visible[i] = button.isVisible() && button.isManaged();
+        }
+        return visible;
+    }
+
+    /** Next visible item from {@code from} in direction {@code step}, or -1. */
+    static int nextVisibleIndex(boolean[] visible, int from, int step) {
+        if (visible == null || visible.length == 0) return -1;
+        int direction = step < 0 ? -1 : 1;
+        int index = Math.floorMod(from, visible.length);
+        for (int k = 0; k < visible.length; k++) {
+            index = Math.floorMod(index + direction, visible.length);
+            if (visible[index]) return index;
+        }
+        return -1;
+    }
+
     private void select(int index) {
         if (itemButtons.isEmpty()) return;
-        selectedIndex = Math.floorMod(index, itemButtons.size());
+        boolean[] visible = itemVisibility();
+        int candidate = Math.floorMod(index, itemButtons.size());
+        if (!visible[candidate]) {
+            candidate = nextVisibleIndex(visible, candidate, 1);
+        }
+        if (candidate < 0) return;
+        selectedIndex = candidate;
         for (int i = 0; i < itemButtons.size(); i++) {
             Button button = itemButtons.get(i);
             boolean selected = i == selectedIndex;
@@ -249,9 +350,17 @@ public final class MainMenuView extends StackPane {
         }
     }
 
+    private void moveSelection(int delta) {
+        int next = nextVisibleIndex(itemVisibility(), selectedIndex, delta);
+        if (next >= 0) select(next);
+    }
+
     private void activateSelected() {
         if (selectedIndex >= 0 && selectedIndex < itemButtons.size()) {
-            itemButtons.get(selectedIndex).fire();
+            Button button = itemButtons.get(selectedIndex);
+            if (button.isVisible() && button.isManaged()) {
+                button.fire();
+            }
         }
     }
 
@@ -262,11 +371,11 @@ public final class MainMenuView extends StackPane {
         KeyCode code = event.getCode();
         switch (code) {
             case UP -> {
-                select(selectedIndex - 1);
+                moveSelection(-1);
                 event.consume();
             }
             case DOWN -> {
-                select(selectedIndex + 1);
+                moveSelection(1);
                 event.consume();
             }
             case LEFT, RIGHT -> {

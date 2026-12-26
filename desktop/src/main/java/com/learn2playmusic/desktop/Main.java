@@ -271,6 +271,7 @@ public class Main extends Application {
         mainMenuView = new MainMenuView(settings.getTunerInstrument(), settings.getDifficulty(),
                 this::onTunerInstrumentChanged, this::onMenuDifficultyChanged,
                 this::openExerciseLibrary, this::openPrimaVista, this::loadCustomFromMenu,
+                this::resumeCustomFromMenu,
                 this::openMenuSettings, this::openTunerFromMenu, this::exitApp);
         exerciseMenuView = new ExerciseMenuView(
                 this::selectExercise, this::showMainMenu,
@@ -866,8 +867,9 @@ public class Main extends Application {
             mainMenuView.requestMenuFocus();
             return;
         }
+        String customPath = selectedFile.toPath().toAbsolutePath().normalize().toString();
         settings.clearCliOverride(SessionSettings.KEY_SCORE);
-        settings.rememberScore(selectedFile.getAbsolutePath());
+        settings.rememberScore(customPath);
         settings.setMode(SessionSettings.Mode.FIRST_NOTE);
         loadedExerciseId = null;
         loadedPrimaVistaExercise = null;
@@ -875,6 +877,55 @@ public class Main extends Application {
         closeSummary();
         saveSettings();
         startSession();
+    }
+
+    /** Main menu: Resume reopens the last custom score from the beginning. */
+    private void resumeCustomFromMenu() {
+        String path = resumableCustomScorePath();
+        if (path == null) {
+            refreshCustomResumeMenu();
+            mainMenuView.setStatus("Resume score is no longer available");
+            mainMenuView.requestMenuFocus();
+            return;
+        }
+        settings.clearCliOverride(SessionSettings.KEY_SCORE);
+        settings.rememberScore(path);
+        settings.setMode(SessionSettings.Mode.FIRST_NOTE);
+        loadedExerciseId = null;
+        loadedPrimaVistaExercise = null;
+        loadedPrimaVistaXml = null;
+        closeSummary();
+        saveSettings();
+        startSession();
+    }
+
+    /** Path of the most recently loaded custom score if it still exists. */
+    private String resumableCustomScorePath() {
+        List<String> recent = settings.getRecentScores();
+        if (recent.isEmpty()) return null;
+        String path = recent.get(0);
+        if (path == null || path.isBlank()) return null;
+        try {
+            return Files.isRegularFile(Path.of(path)) ? path : null;
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    /** Refresh the main-menu Resume entry from the last custom score. */
+    private void refreshCustomResumeMenu() {
+        if (mainMenuView == null || settings == null) return;
+        String path = resumableCustomScorePath();
+        if (path == null) {
+            mainMenuView.setResumeAvailable(false, null, null);
+            return;
+        }
+        String fileName = path;
+        try {
+            fileName = Path.of(path).getFileName().toString();
+        } catch (RuntimeException ignored) { }
+        String detail = "Reopen \"" + fileName + "\" from the beginning\n" + path;
+        mainMenuView.setResumeAvailable(true, fileName, detail);
     }
 
     /** Main menu: open the full-screen settings menu. */
@@ -946,6 +997,7 @@ public class Main extends Application {
         if (menu) {
             mainMenuView.setInstrument(settings.getTunerInstrument());
             mainMenuView.setDifficulty(settings.getDifficulty());
+            refreshCustomResumeMenu();
             mainMenuView.setStatus(null);
             mainMenuView.requestMenuFocus();
             return;

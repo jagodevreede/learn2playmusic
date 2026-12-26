@@ -69,8 +69,9 @@ checksum. Configuration lives in `jreleaser.yml`.
 1. **Main menu**: choose **Instrument** and **Difficulty** (Easy / Medium /
    Hard) with the arrow keys or the `‹` / `›` selectors; the selections stay in
    sync with the rest of the app and are remembered between launches. Menu
-   entries: **Select exercise**, **Prima Vista**, **Load custom**, **Settings**,
-   **Tuner**, and **Exit**.
+   entries: **Select exercise**, **Prima Vista**, **Load custom**, **Resume**
+   (shown under **Load custom** after a custom score has been loaded),
+   **Settings**, **Tuner**, and **Exit**.
 2. **Select exercise** opens the **Exercise library**. Pick an **Exercise
    type** (`Chromatic`, `Scales`, `Arpeggios`, `Octave jumps`), a **Difficulty**
    and a numbered level tile. Each tile shows a staff preview and the furthest
@@ -95,7 +96,11 @@ checksum. Configuration lives in `jreleaser.yml`.
    generates a new round. Older saved Prima Vista progress is cleared once when
    the format migrates.
 3. **Load custom** opens a MusicXML file picker and starts the selected score
-   straight on the play screen, auto-armed on the first note.
+   straight on the play screen, auto-armed on the first note. The app remembers
+   the last custom score; an indented **↳ Resume** entry appears directly under
+   **Load custom** with the sheet name (`.xml`/`.mxl` trimmed and long names
+   center-ellipsized), and reopens that score from the beginning, auto-armed on
+   the first note.
 4. **Settings** opens the full-screen **Settings menu**: **Tempo** (auto or
    manual BPM), **Metronome** sound, **Count-in** bars, a **Note start** slider,
    and **Start/Stop Metronome**. Difficulty is chosen in the main menu and

@@ -79,4 +79,31 @@ class MainMenuViewTest {
         assertNull(MainMenuView.coverViewport(0, 832, 800, 900));
         assertNull(MainMenuView.coverViewport(1248, 832, 0, 900));
     }
+
+    @Test
+    void menuNavigationSkipsHiddenResumeEntryAndWraps() {
+        boolean[] visible = {true, true, true, false, true, true, true};
+        assertEquals(4, MainMenuView.nextVisibleIndex(visible, 2, 1),
+                "Down from Load custom skips the hidden Resume entry");
+        assertEquals(2, MainMenuView.nextVisibleIndex(visible, 4, -1),
+                "Up from Settings skips the hidden Resume entry");
+        assertEquals(6, MainMenuView.nextVisibleIndex(visible, 0, -1),
+                "Up wraps around to the last visible entry");
+        assertEquals(1, MainMenuView.nextVisibleIndex(visible, 2, -1));
+        assertEquals(0, MainMenuView.nextVisibleIndex(visible, 6, 1),
+                "Down wraps around to the first entry");
+        assertEquals(-1, MainMenuView.nextVisibleIndex(new boolean[]{false, false}, 0, 1));
+        assertEquals(-1, MainMenuView.nextVisibleIndex(new boolean[0], 0, 1));
+    }
+
+    @Test
+    void resumeSheetNameTrimsXmlAndMxlExtensions() {
+        assertEquals("the b on sax", MainMenuView.displaySheetName("the b on sax.xml"));
+        assertEquals("the b on sax", MainMenuView.displaySheetName("the b on sax.mxl"));
+        assertEquals("SCORE", MainMenuView.displaySheetName("SCORE.XML"));
+        assertEquals("song", MainMenuView.displaySheetName("song"));
+        assertEquals("archive.musicxml", MainMenuView.displaySheetName("archive.musicxml"));
+        assertEquals(".xml", MainMenuView.displaySheetName(".xml"));
+        assertEquals("", MainMenuView.displaySheetName(null));
+    }
 }
