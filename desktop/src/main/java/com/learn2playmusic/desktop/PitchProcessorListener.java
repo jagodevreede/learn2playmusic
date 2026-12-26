@@ -520,6 +520,20 @@ public class PitchProcessorListener implements MicInput.PitchListener {
         return Math.max(0L, Math.round((endNs - firstOnsetNs) / 1_000_000.0));
     }
 
+    /**
+     * End the current performance immediately (manual stop) and return its
+     * report. Any still-held note is closed at {@code timestampNs}, and later
+     * pitch frames are ignored until the next {@link #startPerformance()}.
+     */
+    public synchronized PerformanceReport stopPerformance(long timestampNs) {
+        finishActiveAt(timestampNs);
+        noteActive = false;
+        hasAccepted = false;
+        clearCandidate();
+        completed = true;
+        return getReport();
+    }
+
     /** Immutable report of everything judged so far. */
     public synchronized PerformanceReport getReport() {
         List<PerformanceReport.NoteResult> results = new ArrayList<>(pendingNotes.size());

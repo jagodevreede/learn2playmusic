@@ -8,17 +8,20 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
 
 import java.util.Locale;
 
 /**
- * Completion overlay shown after the final note's release: a compact performance
- * summary, a selectable per-note Details text view, and on-demand file Export.
+ * Completion overlay shown after the final note's release or a manual Stop: a
+ * compact performance summary, a selectable per-note Details text view,
+ * on-demand file Export, and Restart.
  */
 public final class PerformanceSummaryView extends StackPane {
 
     public interface Listener {
         void onExport();
+        void onRestart();
         void onClose();
     }
 
@@ -35,8 +38,12 @@ public final class PerformanceSummaryView extends StackPane {
     private final TextArea detailsArea = new TextArea();
     private final Button detailsBtn = new Button("Details");
     private final Button exportBtn = new Button("Export\u2026");
+    private final Button restartBtn = new Button("\u21BB Restart");
     private final Button closeBtn = new Button("Close");
     private final Listener listener;
+
+    private static final Color SCORE_LOW = Color.web("#ef6b6b");
+    private static final Color SCORE_HIGH = Color.web("#a9e6c4");
 
     private PerformanceReport report;
 
@@ -48,6 +55,7 @@ public final class PerformanceSummaryView extends StackPane {
 
         detailsBtn.getStyleClass().add("glass-button");
         exportBtn.getStyleClass().add("primary-button");
+        restartBtn.getStyleClass().add("secondary-button");
         closeBtn.getStyleClass().add("secondary-button");
 
         detailsArea.setEditable(false);
@@ -61,7 +69,7 @@ public final class PerformanceSummaryView extends StackPane {
         exportStatus.setWrapText(true);
         exportStatus.getStyleClass().add("summary-status");
 
-        HBox actions = new HBox(10, detailsBtn, exportBtn, closeBtn);
+        HBox actions = new HBox(10, detailsBtn, exportBtn, restartBtn, closeBtn);
         actions.setAlignment(Pos.CENTER_LEFT);
 
         VBox card = new VBox(8, kickerLabel, titleLabel, scoreLabel,
@@ -79,19 +87,29 @@ public final class PerformanceSummaryView extends StackPane {
         exportBtn.setOnAction(e -> {
             if (this.listener != null) this.listener.onExport();
         });
+        restartBtn.setOnAction(e -> {
+            if (this.listener != null) this.listener.onRestart();
+        });
         closeBtn.setOnAction(e -> {
             if (this.listener != null) this.listener.onClose();
         });
     }
 
-    /** Populate and reset the overlay for a newly completed run. */
-    public void showReport(PerformanceReport report, boolean primaVista,
+    /** Populate and reset the overlay for a completed or stopped run. */
+    public void showReport(PerformanceReport report, boolean primaVista, boolean completed,
                            boolean hasAudio, boolean hasMusicXml) {
         this.report = report;
-        kickerLabel.setText(primaVista ? "PRIMA VISTA COMPLETE" : "EXERCISE COMPLETE");
+        String kicker = primaVista ? "PRIMA VISTA " : "EXERCISE ";
+        kickerLabel.setText(kicker + (completed ? "COMPLETE" : "STOPPED"));
         titleLabel.setText(report.title());
+        double percent = report.scorePercent();
         scoreLabel.setText(String.format(Locale.ROOT, "%.0f / %.0f  (%.1f%%)",
-                report.score(), report.maxScore(), report.scorePercent()));
+                report.score(), report.maxScore(), percent));
+        Color scoreColor = scoreColor(percent);
+        scoreLabel.setStyle(String.format(Locale.ROOT, "-fx-text-fill: #%02x%02x%02x;",
+                Math.round(scoreColor.getRed() * 255.0),
+                Math.round(scoreColor.getGreen() * 255.0),
+                Math.round(scoreColor.getBlue() * 255.0)));
         if (report.hasTimeBonus()) {
             breakdownLabel.setText(String.format(Locale.ROOT,
                     "Note score %.0f / %.0f   +   Time bonus %d / %d",
@@ -160,6 +178,17 @@ public final class PerformanceSummaryView extends StackPane {
         exportStatus.setText(text == null ? "" : text);
         exportStatus.getStyleClass().remove("error");
         if (error) exportStatus.getStyleClass().add("error");
+    }
+
+    /** Red at 0%, blending through warm hues to the green at 100%. */
+    static Color scoreColor(double percent) {
+        double t = Math.max(0.0, Math.min(1.0, percent / 100.0));
+        double hue = t * SCORE_HIGH.getHue();
+        double saturation = SCORE_LOW.getSaturation()
+                + t * (SCORE_HIGH.getSaturation() - SCORE_LOW.getSaturation());
+        double brightness = SCORE_LOW.getBrightness()
+                + t * (SCORE_HIGH.getBrightness() - SCORE_LOW.getBrightness());
+        return Color.hsb(hue, saturation, brightness);
     }
 
     private static Label label(String text, String styleClass) {

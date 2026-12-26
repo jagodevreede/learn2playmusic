@@ -112,6 +112,8 @@ public class Main extends Application {
     /** Single timing reference shared by the metronome, play-through and scorer. */
     private final PlaybackClock clock = new PlaybackClock();
     private RunState runState = RunState.IDLE;
+    /** True when the current/last run began by auto-arming on the first note. */
+    private boolean runStartedArmed;
     private double lastViewportWidth = 0;
     private Metronome metronome;
     private ScheduledPlayback scheduledPlayback;
@@ -260,6 +262,11 @@ public class Main extends Application {
             @Override
             public void onExport() {
                 exportSummary();
+            }
+
+            @Override
+            public void onRestart() {
+                restartFromSummary();
             }
 
             @Override
@@ -471,7 +478,7 @@ public class Main extends Application {
         stopBtn = new Button("\u25A0 Stop");
         stopBtn.getStyleClass().add("secondary-button");
         stopBtn.setDisable(true);
-        stopBtn.setOnAction(e -> stopPlayThrough());
+        stopBtn.setOnAction(e -> stopFromStopButton());
 
         restartBtn = new Button("\u21BB Restart");
         restartBtn.getStyleClass().add("secondary-button");
@@ -1156,15 +1163,17 @@ public class Main extends Application {
     // Completion summary, temporary audio and export
     // ----------------------------------------------------------------------
 
-    /** Show the summary for a completed run and retain its staged WAV until closed. */
-    private void showSummary(PerformanceReport report, TakeRecorder.Take take) {
+    /** Show the summary for a run and retain its staged WAV until closed. */
+    private void showSummary(PerformanceReport report, TakeRecorder.Take take,
+                             boolean completed) {
         if (report == null) return;
         closeSummary();
         String xml = isLoadedPrimaVista() ? loadedPrimaVistaXml : null;
         SummaryState state = new SummaryState(nextSummaryId++, loadedTitle, xml, take);
         summaryStates.add(state);
         summary = state;
-        summaryView.showReport(report, isLoadedPrimaVista(), take != null, xml != null && !xml.isEmpty());
+        summaryView.showReport(report, isLoadedPrimaVista(), completed,
+                take != null, xml != null && !xml.isEmpty());
         setNodeVisible(summaryView, true);
         summaryView.requestFocus();
         if (report.hasTimeBonus()) {
@@ -1814,6 +1823,7 @@ public class Main extends Application {
         startMetronomeWithCountIn(countInBeats);
 
         notesPlayedInRun = false;
+        runStartedArmed = false;
         runState = RunState.RUNNING;
         scheduledPlayback = new ScheduledPlayback(
                 expectedNotes, divisions, sheetMusicView, barsBefore);
@@ -1858,6 +1868,7 @@ public class Main extends Application {
         // arrives, so configure the clock without starting the metronome.
         clock.configure(tempoBpm, 0);
         notesPlayedInRun = false;
+        runStartedArmed = true;
         runState = RunState.ARMED;
         updatePitchListenerEnabled();
         startTimeBonusRun();
@@ -1904,16 +1915,33 @@ public class Main extends Application {
     }
 
     /**
-     * Restart the run after at least one note was played. If the user chose a
-     * count-in in settings, play it before restarting; otherwise re-arm for the
-     * first note.
+     * Restart the run the same way it began after at least one note was played:
+     * an auto-armed run re-arms for the first note, while a count-in/Play
+     * Through run starts that way again.
      */
     private void restartRun() {
         if (runState != RunState.RUNNING || !notesPlayedInRun) return;
-        boolean useCountIn = barsBefore > 0;
+        boolean rearm = runStartedArmed;
         stopPlayThrough(false, null);
         closeSummary();
-        if (activeMode == SessionSettings.Mode.FIRST_NOTE && !useCountIn) {
+        if (rearm) {
+            armFirstNoteRun();
+        } else {
+            startPlayThrough();
+        }
+    }
+
+    /** Summary screen: close it and start the exercise again from the beginning. */
+    private void restartFromSummary() {
+        if (runState != RunState.IDLE) return;
+        if (isLoadedPrimaVista()) {
+            startPrimaVistaReplay();
+            return;
+        }
+        boolean rearm = runStartedArmed;
+        closeSummary();
+        if (expectedNotes.isEmpty()) return;
+        if (rearm) {
             armFirstNoteRun();
         } else {
             startPlayThrough();
@@ -1961,6 +1989,16 @@ public class Main extends Application {
         stopPlayThrough(true, finalReport);
     }
 
+    /** Stop button: end a running run immediately and open its summary. */
+    private void stopFromStopButton() {
+        if (runState == RunState.IDLE) return;
+        PerformanceReport stoppedReport = null;
+        if (runState == RunState.RUNNING && pitchListener != null) {
+            stoppedReport = pitchListener.stopPerformance(System.nanoTime());
+        }
+        stopPlayThrough(false, stoppedReport);
+    }
+
     private void stopPlayThrough() {
         stopPlayThrough(false, null);
     }
@@ -2003,22 +2041,20 @@ public class Main extends Application {
                 : wasArmed ? "First-note start cancelled" : "Play-through stopped";
         statusLabel.setText(stopMessage);
 
-        TakeRecorder.Take completedTake = null;
+        TakeRecorder.Take summaryTake = null;
         if (takeRecorder != null && takeRecorder.isRecording()) {
-            if (completed && !wasArmed) {
-                completedTake = takeRecorder.stopTake();
+            if (report != null && !wasArmed) {
+                summaryTake = takeRecorder.stopTake();
             } else {
                 takeRecorder.cancelTake();
             }
         }
-        if (completed && report != null) {
-            if (report.maxScore() > 0) {
+        if (report != null) {
+            if (completed && report.maxScore() > 0) {
                 statusLabel.setText(String.format("%s \u00B7 %.0f / %.0f",
                         completionText, report.score(), report.maxScore()));
             }
-            showSummary(report, completedTake);
-        } else if (completedTake != null) {
-            completedTake.delete();
+            showSummary(report, summaryTake, completed);
         }
         if (progressDirty) {
             saveSettings();

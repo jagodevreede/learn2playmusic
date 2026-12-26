@@ -278,6 +278,30 @@ class PitchProcessorListenerTest {
     }
 
     @Test
+    void stopPerformanceClosesHeldNoteAndReturnsPartialReport() {
+        PitchProcessorListener listener = listenerWithNotes(
+                new int[]{50, 48}, new double[]{D3_HZ, C3_HZ});
+        listener.setDifficulty(Difficulty.EASY);
+        RecordingCallback callback = new RecordingCallback();
+        listener.setUiCallback(callback);
+
+        feedStable(listener, D3_HZ, 0);
+        assertEquals(1, callback.results.get());
+        assertEquals(0, callback.completions.get(), "manual stop is not a completion callback");
+
+        PerformanceReport report = listener.stopPerformance(400_000_000L);
+        assertEquals(1, report.notes().size());
+        assertEquals(400, report.notes().get(0).playedDurationMs(),
+                "a note still held at Stop ends at the stop time");
+        assertEquals(400, report.totalPlayedMs());
+
+        feedStable(listener, C3_HZ, 500);
+        assertEquals(1, callback.results.get(), "frames after Stop are ignored");
+        assertEquals(1, listener.getReport().notes().size());
+        assertEquals(0, callback.completions.get());
+    }
+
+    @Test
     void glideFramesDoNotConsumeTheNextNote() {
         // Score: D3 then C3. Easy judges pitch only.
         PitchProcessorListener listener = listenerWithNotes(

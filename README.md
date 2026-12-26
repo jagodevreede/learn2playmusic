@@ -6,7 +6,7 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
 - **MusicXML support**: Loads `.mxl` and `.xml` files with sheet music rendering
 - **Generated exercise library**: 15 built-in scale, chromatic, arpeggio and octave-jump levels, grouped into exercise types with level tiles, staff previews and best-progress bars
 - **Prima Vista sight-reading**: a main-menu mode with 4 register tiles (Whole / Lower / Middle / Upper), a player-selectable written range, and fresh random 16-measure Easy rounds (auto-armed on the first note; the fixed full-length sheet is revealed progressively). Progress is the best total score as a percentage of the 420-point maximum (up to 320 note points plus a 100-point time bonus; not measures reached)
-- **Completion summary and export**: after a scored run's final note is released, a summary shows the score breakdown (note score and Prima Vista time bonus), good/wrong notes, pitch/timing errors, total time and note lengths. **Details** opens a per-note expected-vs-played trace with millisecond durations; **Export** saves the run's MP3 and, for Prima Vista, its exact MusicXML
+- **Completion summary and export**: after a scored run's final note is released (or when Stop ends a running exercise), a summary shows the score breakdown (note score and Prima Vista time bonus), good/wrong notes, pitch/timing errors, total time and note lengths. **Details** opens a per-note expected-vs-played trace with millisecond durations; **Export** saves the run's MP3 and, for Prima Vista, its exact MusicXML; **Restart** starts the exercise again from the beginning
 - **Real-time Pitch Detection**: Uses microphone input with TarsosDSP, filtered by the selected instrument's playable range, a configurable note-level cutoff and a minimum stable-pitch hold time
 - **Tuner**: equal-tempered note detection against the selected A4 reference with a cents meter
 - **Metronome**: Built-in metronome with adjustable tempo and CLICK, KICK, RIMSHOT, WOODBLOCK, COWBELL sounds
@@ -121,29 +121,35 @@ checksum. Configuration lives in `jreleaser.yml`.
    on pitch with timing ignored. While armed, the Play button becomes
    `[ ▶ Start count-in ]` (or `[ ▶ Start now ]` with 0 count-in bars) to play a
    count-in and start immediately. After at least one note has been played,
-   `[ ↻ Restart ]` resets the run: it plays the configured count-in if count-in
-   bars are greater than 0, otherwise it simply re-arms for the first note.
+   `[ ↻ Restart ]` resets the run the same way it began: an auto-armed run
+   simply re-arms for the first note (even with count-in bars configured),
+   while a run started with Play Through/count-in starts that way again.
    Pressing Stop while armed cancels the run. When the last note is released the
-   run stops automatically and opens the completion summary; pressing Stop ends
-   the run immediately without a summary. The HUD shows score/streak and, in
-   Prima Vista, the remaining time bonus.
-7. **Completion summary** shows final score/maximum, the Prima Vista
-   note-score + time-bonus breakdown (with ideal/full-bonus and zero-bonus
-   times), good and wrong note counts, pitch/timing errors, best streak, total
-   time, and average expected versus played note length. Easy timing is measured
-   but not judged and is labelled that way. **Details** expands a per-note trace
-   with expected/played pitches, MIDI numbers, frequencies, pitch deviation in
-   cents, onset timing deviation and note durations in milliseconds,
-   result/reason, and point credit. Manual Stop, cancelled first-note runs, free
-   practice and tuner sessions do not show a summary.
+   run stops automatically and opens the completion summary; pressing Stop
+   during a running exercise also opens the same summary for the notes judged
+   so far. The HUD shows score/streak and, in Prima Vista, the remaining time
+   bonus.
+7. **Completion summary** (also shown when a running exercise is stopped early)
+   shows final score/maximum, the Prima Vista note-score + time-bonus breakdown
+   (with ideal/full-bonus and zero-bonus times), good and wrong note counts,
+   pitch/timing errors, best streak, total time, and average expected versus
+   played note length. Easy timing is measured but not judged and is labelled
+   that way. **Details** expands a per-note trace with expected/played pitches,
+   MIDI numbers, frequencies, pitch deviation in cents, onset timing deviation
+   and note durations in milliseconds, result/reason, and point credit.
+   **Restart** closes the summary and starts the exercise again the same way
+   it began (re-arming an auto-armed run or repeating count-in/Play Through;
+   Prima Vista generates a fresh round and re-arms). Cancelled first-note runs,
+   free practice and tuner sessions do not show a summary; a stopped early run
+   does not earn a Prima Vista time bonus or update best progress.
 
    Scored runs stage microphone audio to a private temporary WAV (there is no
    recording control). **Export…** in the summary writes the encoded MP3 (when
    audio was captured) and, for Prima Vista, that round's exact MusicXML to a
    chosen folder; existing files are never overwritten (`name-2.mp3`, etc.).
    Closing the summary, starting another run, navigating away or quitting
-   discards the temporary WAV; cancelled or manually stopped runs leave no
-   exportable audio behind.
+   discards the temporary WAV; cancelled first-note runs leave no exportable
+   audio behind.
 
 ### CLI options
 Every session option can be passed on the command line. CLI values are **one-off
@@ -159,7 +165,7 @@ mvn -q exec:java -pl desktop \
 
 Common options: `--score <file>` (also accepted as a positional argument),
 `--mode guided|free|first-note|tuner`, `--tempo auto|<bpm>`, `--metro-sound CLICK|KICK|RIMSHOT|WOODBLOCK|COWBELL|NONE`,
-`--count-in 0|1|2|4` (used by Start count-in and Restart in first-note mode), `--difficulty easy|medium|hard`,
+`--count-in 0|1|2|4` (used by Start count-in and count-in restarts), `--difficulty easy|medium|hard`,
 `--start-click[=false]`, `--feedback[=false]`,
 `--note-cutoff <dbfs>` (note-level cutoff −48..0, default −30 dBFS),
 `--note-start-ms <ms>` (minimum stable pitch before a note counts, 20–250 ms, default 50 ms),

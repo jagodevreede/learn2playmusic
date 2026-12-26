@@ -8,7 +8,7 @@ import java.nio.file.Path;
  * Stages a scored run's microphone audio into a private temporary WAV. There is
  * no recording UI and no saved take: the summary's Export button encodes the
  * staged WAV to MP3 on demand, and the WAV is deleted when the summary closes
- * (or when a run is cancelled/stopped without completing).
+ * (or when a run is cancelled without opening a summary).
  */
 public final class TakeRecorder {
 
@@ -54,7 +54,7 @@ public final class TakeRecorder {
         if (activeWav != null) this.trimLeadNs = Math.max(0L, trimLeadNs);
     }
 
-    /** Discard the staged audio (cancelled armed run, manual stop, navigation). */
+    /** Discard the staged audio (cancelled armed run, navigation). */
     public synchronized void cancelTake() {
         if (activeWav == null) return;
         Path wav = mic.stopRecording();
@@ -69,8 +69,9 @@ public final class TakeRecorder {
     }
 
     /**
-     * Stop staging and retain the temporary WAV for the completion summary's
-     * Export button. The caller owns the returned file and must delete it.
+     * Stop staging and retain the temporary WAV for the summary's Export
+     * button (completed or manually stopped run). The caller owns the returned
+     * file and must delete it.
      */
     public synchronized Take stopTake() {
         if (activeWav == null) return null;
