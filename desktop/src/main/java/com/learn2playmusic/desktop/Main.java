@@ -118,6 +118,8 @@ public class Main extends Application {
     private Metronome metronome;
     private ScheduledPlayback scheduledPlayback;
     private int barsBefore = 2;  // count-in bars (default 2)
+    /** Count-in beats for the current run (0 for an auto-armed first-note run). */
+    private int activeCountInBeats = 0;
     /** Keep a little audio before the trigger so the first note's attack survives the trim. */
     private static final long FIRST_NOTE_PRE_ROLL_NS = 40_000_000L;
     private FileChooser fileChooser;
@@ -1708,7 +1710,7 @@ public class Main extends Application {
     private void onBeat(int beatNumber) {
         Platform.runLater(() -> {
             if (runState != RunState.RUNNING || scheduledPlayback == null) return;
-            int totalCountIn = barsBefore * 4;
+            int totalCountIn = activeCountInBeats;
             if (beatNumber <= totalCountIn) {
                 statusLabel.setText("Count-in " + beatNumber + " / " + totalCountIn);
             } else if (beatNumber == totalCountIn + 1) {
@@ -1820,6 +1822,7 @@ public class Main extends Application {
         startRunStaging();
 
         int countInBeats = barsBefore * 4;
+        activeCountInBeats = countInBeats;
         startMetronomeWithCountIn(countInBeats);
 
         notesPlayedInRun = false;
@@ -1866,6 +1869,7 @@ public class Main extends Application {
         }
         // Count-in is unavailable here; beat 1 must stay unset until the note
         // arrives, so configure the clock without starting the metronome.
+        activeCountInBeats = 0;
         clock.configure(tempoBpm, 0);
         notesPlayedInRun = false;
         runStartedArmed = true;
@@ -2007,6 +2011,7 @@ public class Main extends Application {
         if (runState == RunState.IDLE) return;
         boolean wasArmed = runState == RunState.ARMED;
         runState = RunState.IDLE;
+        activeCountInBeats = 0;
         // Stop accepting mic pitches immediately; the mic itself keeps running
         // so free practice / the tuner still work.
         updatePitchListenerEnabled();
