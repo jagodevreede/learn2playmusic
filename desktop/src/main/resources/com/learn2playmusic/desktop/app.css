@@ -57,32 +57,6 @@
     -fx-cursor: default;
 }
 
-.bracket-button {
-    -fx-background-color: transparent;
-    -fx-border-color: transparent;
-    -fx-text-fill: #f0e3cc;
-    -fx-font-family: "Menlo", "Courier New", monospace;
-    -fx-font-size: 13px;
-    -fx-padding: 5 7;
-    -fx-cursor: hand;
-}
-
-.bracket-text {
-    -fx-text-fill: #f0e3cc;
-    -fx-font-family: "Menlo", "Courier New", monospace;
-    -fx-font-size: 13px;
-}
-
-.bracket-button:hover .bracket-text {
-    -fx-text-fill: #ffffff;
-}
-
-.bracket-button:hover {
-    -fx-text-fill: #ffffff;
-    -fx-background-color: rgba(255, 236, 196, 0.12);
-    -fx-background-radius: 6;
-}
-
 .title-label {
     -fx-text-fill: #fff7e8;
     -fx-font-size: 24px;

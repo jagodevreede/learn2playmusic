@@ -78,8 +78,8 @@ checksum. Configuration lives in `jreleaser.yml`.
    progress reached in that level; the selected tile's preview lists title,
    written range, tempo, bars, notes and best progress. Selecting a level
    generates it with the current instrument's transposition and goes straight
-   to the play screen, auto-armed on the first note. Press `Esc` or
-   `[ ‹ Main menu ]` to return.
+   to the play screen, auto-armed on the first note. Press `Esc` or the
+   top-left `‹ Main menu` button to return.
 
    **Prima Vista** is sight-reading practice. Pick a written **LOWEST NOTE /
    HIGHEST NOTE** range (clamped to the instrument's playable range) and one of
@@ -109,8 +109,10 @@ checksum. Configuration lives in `jreleaser.yml`.
    practice and tuner sessions; there is no on/off control for it. Settings and
    exercise best-progress are saved under
    `~/.learn2playmusic/settings.properties` and restored on the next launch.
-   Back buttons/`Esc` return to where you came from (exercise library for a
-   generated exercise, otherwise the main menu).
+   Secondary screens use a top-left glass back button with a chevron and
+   destination (`‹ Main menu`, `‹ Exercises`, `‹ Back`); `Esc` and the back
+   button return to where you came from (exercise library for a generated
+   exercise, otherwise the main menu).
 5. During a session the **Settings** header button opens the same full-screen
    settings menu.
 6. Use `▶ Play Through`, `[ ■ Stop ]` and `[ ↻ Restart ]` to run, stop or
@@ -187,6 +189,7 @@ when present).
 
 ### Tuner screen
 Open it from the main menu or the tuning-fork icon in the bottom-right HUD.
+Use the top-left back button or `Esc` to return to the screen you came from.
 The microphone starts automatically. The tuner finds the closest
 equal-tempered note using the selected A4 reference pitch (440 Hz by default)
 and shows the cents deviation on a ±50 ¢ meter: green = in tune (±5 ¢),

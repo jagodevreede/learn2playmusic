@@ -160,7 +160,6 @@ public class Main extends Application {
     private Button backBtn;
     private Button settingsBtn;
     private Button tunerToggleBtn;
-    private Button tunerReturnBtn;
     private TunerView tunerView;
     private StackPane practiceCenter;
     private HBox practiceFooter;
@@ -462,12 +461,7 @@ public class Main extends Application {
         tunerToggleBtn.getStyleClass().add("tuner-toggle-button");
         tunerToggleBtn.setOnAction(e -> switchScreen());
 
-        tunerReturnBtn = new Button();
-        tunerReturnBtn.getStyleClass().add("tuner-toggle-button");
-        tunerReturnBtn.setOnAction(e -> returnFromTuner());
-
         tunerToggleBtn.setGraphic(tuningForkGlyph());
-        tunerReturnBtn.setGraphic(tuningForkGlyph());
 
         headerKickerLabel = label("PRACTICE STUDIO", "header-kicker");
         titleLabel = label(loadedTitle, "title-label");
@@ -638,15 +632,14 @@ public class Main extends Application {
     }
 
     private HBox createTunerFooter() {
-        HBox micButtons = new HBox(10, tunerReturnBtn);
         Label hint = label("CLOSEST NOTE  \u00B7  CENTS DEVIATION  \u00B7  \u25CF GREEN = IN TUNE",
                 "footer-status");
+        hint.setMaxWidth(Double.MAX_VALUE);
         hint.setAlignment(Pos.CENTER);
-        HBox.setHgrow(hint, Priority.ALWAYS);
 
-        HBox footer = new HBox(18, micButtons, hint);
+        HBox footer = new HBox(hint);
         footer.getStyleClass().add("footer");
-        footer.setAlignment(Pos.CENTER_LEFT);
+        footer.setAlignment(Pos.CENTER);
         return footer;
     }
 

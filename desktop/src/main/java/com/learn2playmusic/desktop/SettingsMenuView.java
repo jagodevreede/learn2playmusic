@@ -15,8 +15,7 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.shape.Rectangle;
 
-import java.util.List;
-import java.util.Locale;
+
 
 /**
  * Full-screen settings menu styled like the main menu: the same practice-room
@@ -49,13 +48,13 @@ public final class SettingsMenuView extends StackPane {
     private final Button metroStartBtn = new Button("Start Metronome");
     private final Button metroStopBtn = new Button("Stop Metronome");
     private final Button resetBtn = new Button("Reset to defaults");
-    private final Button backBtn = new Button("\u2039  Main menu");
-    private final Tooltip backTooltip = new Tooltip("Back to the main menu (Esc)");
+    private final ScreenBackButton backBtn;
     private final Label hintLabel = label("", "menu-hint");
 
     public SettingsMenuView(SessionSettings settings, Listener listener) {
         this.settings = settings;
         this.listener = listener != null ? listener : new Listener() { };
+        backBtn = new ScreenBackButton("Main menu", this.listener::onBack);
 
         getStyleClass().add("settings-menu");
         setFocusTraversable(true);
@@ -80,15 +79,14 @@ public final class SettingsMenuView extends StackPane {
                 UiChoices.AUTO_TEMPO.equals(value) ? "auto" : value));
         soundSelector.setOnChanged(this.listener::onMetronomeSoundChanged);
 
-        for (Button button : List.of(metroStartBtn, metroStopBtn, resetBtn, backBtn)) {
+        for (Button button : new Button[] {metroStartBtn, metroStopBtn, resetBtn}) {
             button.getStyleClass().add("glass-button");
             button.setFocusTraversable(true);
         }
+        backBtn.setFocusTraversable(true);
         metroStartBtn.setOnAction(e -> this.listener.onMetronomeStart());
         metroStopBtn.setOnAction(e -> this.listener.onMetronomeStop());
         resetBtn.setOnAction(e -> this.listener.onResetDefaults());
-        backBtn.setOnAction(e -> this.listener.onBack());
-        Tooltip.install(backBtn, backTooltip);
         Tooltip.install(resetBtn, new Tooltip("Restore all saved settings to their defaults"));
 
         Region scrim = new Region();
@@ -118,7 +116,7 @@ public final class SettingsMenuView extends StackPane {
         clickCard.setMaxWidth(660);
 
         hintLabel.setText("\u2190 \u2192  Adjust    Tab  Switch field    Esc  Back");
-        HBox footerRow = new HBox(12, backBtn, resetBtn);
+        HBox footerRow = new HBox(12, resetBtn);
         footerRow.setAlignment(Pos.CENTER_LEFT);
 
         VBox content = new VBox(kicker, title, subtitle,
@@ -133,7 +131,7 @@ public final class SettingsMenuView extends StackPane {
         content.setMaxWidth(660);
         StackPane.setAlignment(content, Pos.CENTER_LEFT);
 
-        getChildren().addAll(backdrop, scrim, content);
+        getChildren().addAll(backdrop, scrim, content, backBtn);
 
         backdrop.setInstrument(settings.getTunerInstrument());
         backdrop.applyDifficulty(settings.getDifficulty(), false);
@@ -170,9 +168,7 @@ public final class SettingsMenuView extends StackPane {
 
     /** Set the label after the back chevron ("Main menu", "Practice", ...). */
     public void setBackLabel(String label) {
-        String target = label == null || label.isBlank() ? "Back" : label;
-        backBtn.setText("\u2039  " + target);
-        backTooltip.setText("Back to " + target.toLowerCase(Locale.ROOT) + " (Esc)");
+        backBtn.setTarget(label);
     }
 
     /** Reload every control from the shared settings model. */

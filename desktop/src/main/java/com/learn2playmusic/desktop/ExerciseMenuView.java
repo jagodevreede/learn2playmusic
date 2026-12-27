@@ -124,12 +124,10 @@ public final class ExerciseMenuView extends StackPane {
         Label subtitle = label("Pick an exercise type, then choose a level from the grid.",
                 "menu-subtitle");
 
-        Button backBtn = new Button("\u2039 Main menu");
-        backBtn.getStyleClass().add("bracket-button");
-        backBtn.setOnAction(e -> this.onBack.run());
+        ScreenBackButton backBtn = new ScreenBackButton("Main menu", this.onBack);
         backBtn.setFocusTraversable(false);
 
-        HBox footerRow = new HBox(14, backBtn, hintLabel);
+        HBox footerRow = new HBox(14, hintLabel);
         footerRow.setAlignment(Pos.CENTER_LEFT);
 
         VBox content = new VBox(kicker, title, subtitle,
@@ -144,7 +142,7 @@ public final class ExerciseMenuView extends StackPane {
         content.setMaxWidth(660);
         StackPane.setAlignment(content, Pos.CENTER_LEFT);
 
-        getChildren().addAll(backdrop, scrim, content);
+        getChildren().addAll(backdrop, scrim, content, backBtn);
         addEventFilter(KeyEvent.KEY_PRESSED, this::handleKeyPressed);
 
         showFamily(ExerciseCatalog.families().get(0));
