@@ -39,7 +39,7 @@ This file is for developers and agents. `README.md` is the user-facing source of
 ## Architecture
 
 - **core module**: Pure Java library for parsing and scoring
-- **desktop module**: JavaFX UI with sheet music rendering and audio input
+- **desktop module**: JavaFX UI with sheet music rendering and audio input. Besides `Main` at `com.learn2playmusic.desktop`, classes are grouped into functional packages: `audio` (mic, metronome, recording, MP3), `sheet` (rendering and MusicXML prep), `playback` (clock and scheduled stepping), `performance` (scoring listener, report, export, Prima Vista bonus), `settings` (persisted/CLI settings and instruments), `exercise` (exercise file store), `ui` (views, dialogs, widgets and label choices), and `util` (formatting helpers). Tests mirror these packages.
 - **TarsosDSP**: Used for low-latency microphone capture, pitch detection and temporary WAV staging of scored runs
 - **jump3r**: Pure-Java LAME port that encodes a completed run's staged WAV when MP3 is exported (no external ffmpeg needed)
 
