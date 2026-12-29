@@ -391,7 +391,8 @@ public class Main extends Application {
                 || Boolean.getBoolean("demo.settings")
                 || Boolean.getBoolean("demo.tuner")
                 || Boolean.getBoolean("demo.screenshot")
-                || Boolean.getBoolean("demo.notes");
+                || Boolean.getBoolean("demo.notes")
+                || Boolean.getBoolean("demo.summary");
 
         scene.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
             if (event.isConsumed()) return;
@@ -450,6 +451,14 @@ public class Main extends Application {
                 if (Boolean.getBoolean("demo.tuner")) tunerView.showDemoValues();
                 if (Boolean.getBoolean("demo.settings")) {
                     showScreen(Screen.SETTINGS);
+                }
+                if (Boolean.getBoolean("demo.summary")) {
+                    showDemoSummary();
+                    javafx.animation.PauseTransition pause = new javafx.animation.PauseTransition(
+                            javafx.util.Duration.millis(300));
+                    pause.setOnFinished(e ->
+                            takeSnapshot(snapshotPath("summary.png").toString()));
+                    pause.play();
                 }
             });
         }
@@ -1636,6 +1645,12 @@ public class Main extends Application {
         if (mode == SessionSettings.Mode.TUNER) {
             showScreen(Screen.TUNER);
             startMic();
+            if (Boolean.getBoolean("demo.screenshot")) {
+                javafx.animation.PauseTransition pause =
+                        new javafx.animation.PauseTransition(javafx.util.Duration.millis(300));
+                pause.setOnFinished(e -> takeSnapshot(snapshotPath("scene.png").toString()));
+                pause.play();
+            }
             return;
         }
 
@@ -1655,7 +1670,13 @@ public class Main extends Application {
 
         // Capture after the screen switch so the snapshot shows the session.
         if (Boolean.getBoolean("demo.screenshot")) {
-            Platform.runLater(() -> takeSnapshot(snapshotPath("scene.png").toString()));
+            Platform.runLater(() -> {
+                if (Boolean.getBoolean("demo.notes")) showDemoNoteResults();
+                javafx.animation.PauseTransition pause =
+                        new javafx.animation.PauseTransition(javafx.util.Duration.millis(300));
+                pause.setOnFinished(e -> takeSnapshot(snapshotPath("scene.png").toString()));
+                pause.play();
+            });
         }
     }
 
@@ -2266,6 +2287,32 @@ public class Main extends Application {
             saveSettings();
             progressDirty = false;
         }
+    }
+
+    /** Shows a fabricated completed run for screenshot verification only. */
+    private void showDemoSummary() {
+        int[] midi = {60, 61, 62, 63, 64, 65, 66, 65, 64, 63, 62, 61};
+        List<PerformanceReport.NoteResult> notes = new ArrayList<>();
+        for (int i = 0; i < midi.length; i++) {
+            boolean wrongPitch = i == 5;
+            int detected = wrongPitch ? midi[i] + 2 : midi[i];
+            int cents = wrongPitch ? 180 : (i % 4 == 0 ? -6 : i % 4 == 1 ? 4 : i % 4 == 2 ? -9 : 7);
+            int timing = i == 0 ? 0 : (i % 3 == 0 ? 38 : i % 3 == 1 ? -22 : 15);
+            notes.add(new PerformanceReport.NoteResult(i + 1, i / 4 + 1,
+                    midi[i], detected, midiFrequency(midi[i]), midiFrequency(detected),
+                    cents, timing, i * 500, 450, 430 - (i % 3) * 15,
+                    !wrongPitch, !wrongPitch, Math.abs(timing) <= 30, true,
+                    wrongPitch ? 0.0 : 0.9));
+        }
+        PerformanceReport report = new PerformanceReport(
+                "Chromatic Scale (One Octave)", Difficulty.EASY, 0.0, 72.0,
+                55.0, 60.0, 5, 6120, notes);
+        summaryView.showReport(report, false, true, true, false);
+        setNodeVisible(summaryView, true);
+    }
+
+    private static double midiFrequency(int midi) {
+        return 440.0 * Math.pow(2.0, (midi - 69) / 12.0);
     }
 
     /** Colors the first few notes for screenshot verification only. */

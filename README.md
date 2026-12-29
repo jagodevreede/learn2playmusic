@@ -17,6 +17,18 @@ A JavaFX desktop application that helps learn baritone saxophone using MusicXML 
 - **First-note start**: optionally begin a scored run on your first played note instead of pressing Play Through (no count-in)
 - **Temporary audio staging**: scored runs keep a private temporary WAV for on-demand export; there is no recording button, automatic MP3 saving, or saved take file
 
+## Screenshots
+
+| Main menu | Exercise library |
+| --- | --- |
+| ![Main menu](docs/screenshots/main-menu.webp) | ![Exercise library](docs/screenshots/exercises.webp) |
+| **Prima Vista** | **Practice screen** |
+| ![Prima Vista sight-reading picker](docs/screenshots/prima-vista.webp) | ![Practice screen with note feedback](docs/screenshots/practice.webp) |
+| **Settings** | **Tuner** |
+| ![Settings menu](docs/screenshots/settings.webp) | ![Tuner screen](docs/screenshots/tuner.webp) |
+
+![Completion summary](docs/screenshots/summary.webp)
+
 ## Download
 
 Download the latest build for your platform from the rolling
@@ -39,11 +51,9 @@ build details and unsigned-app warnings.
 
 ## Setup
 - Java 25+ (built and tested with Zulu 25.0.3) and Maven 3.10+
-- Run `mvn -q install` from the repo root before launching to build both modules
-  and install `core` for the desktop module. Repeat this after changing `core`:
-  `mvn -q test` builds the reactor but does not refresh the installed snapshot
+- `mvn -q test` builds the reactor but does not refresh the installed snapshot
   used by the standalone desktop launch.
-- Launch with `mvn -q exec:java -pl desktop -Dexec.mainClass=com.learn2playmusic.desktop.Main`
+- Launch with `mvn -am -q exec:java -pl desktop -Dexec.mainClass=com.learn2playmusic.desktop.Main`
 
 ### Latest main build
 

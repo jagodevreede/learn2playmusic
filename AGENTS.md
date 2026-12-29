@@ -133,8 +133,12 @@ mvn -q exec:java -pl desktop -Dexec.mainClass=com.learn2playmusic.desktop.Main -
 Add `-Ddemo.settings=true` to also open the settings menu, `-Ddemo.notes=true`
 to paint sample green/gray/red note feedback, `-Ddemo.exercises=true` to capture
 the exercise library, `-Ddemo.primaVista=true` to capture the Prima Vista
-picker, or `-Ddemo.tuner=true` to capture the tuner screen (with
-sample values).
+picker, `-Ddemo.tuner=true` to capture the tuner screen (with sample values),
+or `-Ddemo.summary=true` to capture a fabricated completion summary. Settings,
+practice feedback, tuner and summary snapshots need `-Ddemo.screenshot=true` as
+well (`startup.png`, `exercises.png`, `prima-vista.png`, `scene.png` and
+`summary.png` are written to `java.io.tmpdir`). The README images live in
+`docs/screenshots/` (WebP, 1400×900).
 
 ## Setup background artwork
 
